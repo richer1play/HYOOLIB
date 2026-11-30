@@ -9,7 +9,9 @@ import { icon, type Status } from "./art/icons";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
-import { seatAt, spotAt, type Spot } from "./game/world";
+import { seatAt, spotAt, SEATS, SPAWN, type Spot } from "./game/world";
+import { Net } from "./net/client";
+import type { EmoteId, PeerState, ServerMsg, StatusId } from "./shared/protocol";
 import { randomNickname } from "./state/names";
 import { loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, type Profile } from "./state/store";
 import { FocusTimer, mmss, DURATION, type TimerMode } from "./state/timer";
@@ -81,6 +83,15 @@ let started = false;
 const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
 let bookTitle = "";
+/** 이름표와 행동 시트를 띄운 다른 사람 */
+let selectedPeer: Avatar | null = null;
+
+const STATUS_TEXT: Record<StatusId, string> = {
+  reading: "책 읽는 중",
+  studying: "공부하는 중",
+  music: "음악 듣는 중",
+  tea: "차 마시는 중",
+};
 
 function startRoom() {
   if (started) return;
@@ -89,13 +100,147 @@ function startRoom() {
   $("#dock").removeAttribute("hidden");
 
   const me = new Avatar("me", profile.nickname, lookToVariant(profile.look, profile.nickname));
+  const peers = new Map<string, Avatar>();
   const scene = new Scene();
   const view = new View($<HTMLCanvasElement>("#stage"));
   view.snap({ x: me.x, y: me.y });
+  let lastEmoteAt = 0;
+
+  // ── 서버 연결 ──
+  const net = new Net(() => ({
+    t: "hello",
+    name: profile.nickname,
+    look: [profile.look.style, profile.look.hair, profile.look.cloth],
+  }));
+
+  const addPeer = (p: PeerState) => {
+    const a = new Avatar(p.id, p.name, lookToVariant({ style: p.look[0], hair: p.look[1], cloth: p.look[2] }, p.name));
+    a.placeAt(p.x, p.y);
+    const seat = SEATS.find((s) => s.id === p.seat);
+    if (seat) {
+      a.sit(seat);
+      a.status = p.status;
+    }
+    peers.set(p.id, a);
+  };
+
+  const dropPeer = (id: string) => {
+    const a = peers.get(id);
+    peers.delete(id);
+    if (a && a === selectedPeer && sheetKind === "person") closeSheet();
+  };
+
+  const updatePresence = () => {
+    $("#room-name").textContent = `제${net.room}열람실`;
+    const chip = $("#people");
+    chip.textContent = net.state === "online" ? `지금 ${peers.size + 1}명` : net.state === "connecting" ? "연결 중" : "혼자 보는 중";
+    chip.classList.toggle("quiet", net.state !== "online");
+  };
+
+  net.onState = (s) => {
+    if (s !== "online") [...peers.keys()].forEach(dropPeer);
+    updatePresence();
+  };
+
+  net.onMessage = (m: ServerMsg) => {
+    switch (m.t) {
+      case "welcome":
+        [...peers.keys()].forEach(dropPeer);
+        m.peers.forEach(addPeer);
+        // 다시 연결됐을 때: 내 자리·상태·위치를 다시 알린다
+        if (me.seatClaim) net.send({ t: "sit", seat: me.seatClaim });
+        if (me.seat && me.status) net.send({ t: "status", s: me.status });
+        if (!me.seatClaim && (me.x !== SPAWN.x || me.y !== SPAWN.y)) net.send({ t: "move", ...me.destination });
+        break;
+      case "join":
+        addPeer(m.peer);
+        break;
+      case "leave":
+        dropPeer(m.id);
+        break;
+      case "move":
+        peers.get(m.id)?.goTo({ x: m.x, y: m.y });
+        break;
+      case "sit": {
+        const seat = SEATS.find((s) => s.id === m.seat);
+        if (seat) peers.get(m.id)?.goSit(seat);
+        break;
+      }
+      case "stand":
+        peers.get(m.id)?.stand();
+        break;
+      case "status": {
+        const a = peers.get(m.id);
+        if (a) a.status = m.s;
+        break;
+      }
+      case "emote": {
+        const from = peers.get(m.id);
+        if (!from) break;
+        if (m.k === "wave") {
+          from.showEmote("wave");
+          if (m.to === net.myId) toast(`${from.name}님이 손을 흔들어요.`);
+        } else {
+          const target = m.to === net.myId ? me : m.to ? peers.get(m.to) : undefined;
+          target?.showEmote("tea", 3500);
+          if (target === me) toast(`${from.name}님이 차 한 잔을 건넸어요.`);
+        }
+        break;
+      }
+      case "seatTaken":
+        if (me.seatClaim === m.seat) {
+          if (me.seat) me.stand();
+          else me.cancelSit();
+          syncDock(me);
+          toast("다른 분이 먼저 앉았어요.");
+        }
+        break;
+    }
+    updatePresence();
+  };
+  net.connect(1);
+  updatePresence();
+
+  // ── 손 흔들기 · 차 건네기 ──
+  const emote = (k: EmoteId, to: Avatar | null) => {
+    const now = performance.now();
+    if (now - lastEmoteAt < 1600) {
+      toast("잠깐 쉬었다가 다시 해 보세요.");
+      return false;
+    }
+    lastEmoteAt = now;
+    if (k === "wave") me.showEmote("wave");
+    else to?.showEmote("tea", 3500);
+    net.send({ t: "emote", k, ...(to ? { to: to.id } : {}) });
+    return true;
+  };
+
+  const openPerson = (a: Avatar) => {
+    selectedPeer = a;
+    openSheet(
+      "person",
+      a.name,
+      `<p class="person-status"></p>
+       <div class="row">
+         <button type="button" class="primary" id="p-wave">손 흔들기</button>
+         <button type="button" class="primary" id="p-tea">차 한 잔 건네기</button>
+       </div>`,
+    );
+    $(".person-status").textContent = a.seat ? (a.status ? STATUS_TEXT[a.status] : "자리에 앉아 쉬는 중") : "열람실을 둘러보는 중";
+    $("#p-wave").addEventListener("click", () => {
+      if (emote("wave", a)) closeSheet();
+    });
+    $("#p-tea").addEventListener("click", () => {
+      if (!emote("tea", a)) return;
+      toast(`${a.name}님에게 차를 건넸어요.`);
+      closeSheet();
+    });
+  };
 
   me.onArrive = (a) => {
     if (a.kind === "sit") {
       if (!me.status) me.status = "reading";
+      net.send({ t: "status", s: me.status });
       syncDock(me);
       toast("자리에 앉았어요. 지금 하는 일을 골라 보세요.");
     } else {
@@ -103,43 +248,63 @@ function startRoom() {
     }
   };
 
-  // 화면 누르기
+  // ── 화면 누르기 ──
   let downAt: { x: number; y: number } | null = null;
   view.canvas.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY }));
   view.canvas.addEventListener("pointerup", (e) => {
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) return;
     downAt = null;
     const w = view.toWorld(e.clientX, e.clientY);
+
+    // 1) 다른 사람 → 이름과 행동 / 2) 나 → 모두에게 손 흔들기
+    const person = [...peers.values()].filter((a) => a.contains(w.x, w.y)).sort((a, b) => b.y - a.y)[0];
+    if (person) return openPerson(person);
+    if (me.contains(w.x, w.y)) {
+      emote("wave", null);
+      return;
+    }
+
     const seat = seatAt(w.x, w.y);
     const spot = spotAt(w.x, w.y);
     if (seat) {
       if (me.seat?.id === seat.id) return;
+      const owner = [...peers.values()].find((a) => a.seatClaim === seat.id);
+      if (owner) {
+        if (owner.seat) openPerson(owner);
+        else toast("다른 분이 앉으러 가는 자리예요.");
+        return;
+      }
       me.goSit(seat);
+      net.send({ t: "sit", seat: seat.id });
     } else if (spot) {
       me.goTo(spot.approach, { kind: "spot", spot: spot.id });
+      net.send({ t: "move", ...me.destination });
     } else {
       me.goTo(w);
+      net.send({ t: "move", ...me.destination });
       scene.marker = { x: w.x, y: w.y, at: performance.now() };
     }
     syncDock(me);
   });
 
-  // 상태 버튼
+  // ── 상태 버튼 ──
   document.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((btn) => {
     const s = btn.dataset.status as Status;
     btn.querySelector("img")!.src = icon(s).toDataURL();
     btn.addEventListener("click", () => {
       me.status = s;
+      net.send({ t: "status", s });
       syncDock(me);
       if (s === "reading") askBookTitle();
     });
   });
   $("#stand-up").addEventListener("click", () => {
     me.stand();
+    net.send({ t: "stand" });
     syncDock(me);
   });
 
-  // 타이머
+  // ── 타이머 ──
   timer.onFinish = (finished) => {
     chime();
     toast(finished === "focus" ? "집중 시간이 끝났어요. 5분 쉬어 가세요." : "휴식이 끝났어요. 다시 집중해 볼까요?");
@@ -161,21 +326,24 @@ function startRoom() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     me.update(dt);
+    peers.forEach((a) => a.update(dt));
     if (me.moving !== wasMoving) {
       wasMoving = me.moving;
       syncDock(me);
     }
     timer.tick();
     view.follow({ x: me.x, y: me.y }, dt);
-    const labels = scene.draw([me], me);
-    if (me.seat && me.status === "reading" && bookTitle) labels[0].text += ` 『${bookTitle}』`;
+    const named = selectedPeer && peers.has(selectedPeer.id) ? [selectedPeer] : [];
+    const labels = scene.draw([me, ...peers.values()], me, named);
+    const mine = labels[labels.length - 1];
+    if (me.seat && me.status === "reading" && bookTitle) mine.text += ` 『${bookTitle}』`;
     view.render(scene.canvas, labels);
     updateHud();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   // 테스트·디버깅용 손잡이
-  (window as unknown as { __hyu: unknown }).__hyu = { me, view, scene, timer };
+  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer };
 }
 
 function syncDock(me: Avatar) {
@@ -198,8 +366,13 @@ function updateHud() {
   const chip = $("#timer-chip");
   chip.textContent = label;
   chip.classList.toggle("running", timer.running);
-  $("#today").textContent = minutes < 60 ? `오늘 ${minutes}분` : `오늘 ${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
+  $("#today").textContent = todayText();
   if (sheetKind === "timer") updateTimerSheet();
+}
+
+function todayText() {
+  const minutes = Math.floor(todaySeconds / 60);
+  return minutes < 60 ? `오늘 ${minutes}분` : `오늘 ${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
 }
 
 // ── 토스트 ──────────────────────────────────────────
@@ -230,6 +403,7 @@ function openSheet(kind: string, title: string, body: string) {
 
 function closeSheet() {
   sheetKind = null;
+  selectedPeer = null;
   $("#sheet").hidden = true;
   $("#sheet-backdrop").hidden = true;
   lastFocus?.focus();
@@ -314,7 +488,8 @@ function renderTimerSheet() {
       <button type="button" class="primary" id="t-toggle"></button>
       <button type="button" class="ghost" id="t-reset">처음으로</button>
     </div>
-    <p class="soon">집중이 끝나면 작은 종이 울리고, 5분 휴식이 이어져요.</p>`;
+    <p class="soon">집중이 끝나면 작은 종이 울리고, 5분 휴식이 이어져요.</p>
+    <p class="soon" id="t-today"></p>`;
   body.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
     b.addEventListener("click", () => {
       timer.setMode(b.dataset.mode as TimerMode);
@@ -339,6 +514,7 @@ function updateTimerSheet() {
   if (!face) return;
   face.textContent = mmss(timer.remaining());
   face.classList.toggle("running", timer.running);
+  $("#t-today").textContent = `${todayText()} 휴앤서관에 머물렀어요.`;
   $("#t-toggle").textContent = timer.running ? "잠깐 멈추기" : "시작하기";
   document.querySelectorAll<HTMLButtonElement>("#sheet [data-mode]").forEach((b) =>
     b.setAttribute("aria-pressed", String(b.dataset.mode === timer.mode)),

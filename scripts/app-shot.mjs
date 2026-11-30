@@ -70,6 +70,11 @@ async function run(name, contextOptions) {
   await page.waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-4-stand.png` });
 
+  // 개발 서버에는 열람실 서버가 없으니, 연결을 포기하고 "혼자 보는 중"으로 바뀌어야 한다
+  if (!SITE) {
+    await page.waitForFunction(() => document.getElementById("people").textContent === "혼자 보는 중", null, { timeout: 12000 });
+  }
+
   const state = await page.evaluate(() => ({
     scale: window.__hyu.view.scale,
     timerRunning: window.__hyu.timer.running,

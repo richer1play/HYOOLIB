@@ -36,6 +36,39 @@ export class Avatar {
     return this.path.length > 0;
   }
 
+  /** 앉아 있거나 앉으러 가는 중인 좌석 */
+  get seatClaim(): string | null {
+    return this.seat?.id ?? (this.arrival?.kind === "sit" ? this.arrival.seat.id : null);
+  }
+
+  /** 걸어갈 마지막 지점 (서 있으면 지금 위치) */
+  get destination(): Point {
+    return this.path.at(-1) ?? { x: Math.round(this.x), y: Math.round(this.y) };
+  }
+
+  /** 순간이동 (나중에 들어온 사람의 위치를 처음 놓을 때) */
+  placeAt(x: number, y: number) {
+    this.seat = null;
+    this.path = [];
+    this.arrival = null;
+    this.x = x;
+    this.y = y;
+  }
+
+  /** 앉으러 가던 것을 멈춤 (누가 먼저 앉았을 때) */
+  cancelSit() {
+    if (this.arrival?.kind !== "sit") return;
+    this.arrival = null;
+    this.path = [];
+  }
+
+  /** 화면에서 이 사람을 눌렀는지 (방 좌표) */
+  contains(x: number, y: number): boolean {
+    const head = this.headTop();
+    const h = this.seat ? 15 : 20;
+    return x >= head.x - 7 && x <= head.x + 7 && y >= head.y && y <= head.y + h;
+  }
+
   goTo(target: Point, arrival: Arrival = null) {
     if (this.seat) this.stand();
     this.path = findPath({ x: this.x, y: this.y }, target);
@@ -51,6 +84,7 @@ export class Avatar {
   sit(seat: Seat) {
     this.seat = seat;
     this.path = [];
+    this.arrival = null;
     const a = seatApproach(seat);
     this.x = a.x;
     this.y = a.y;

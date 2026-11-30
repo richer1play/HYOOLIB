@@ -1,13 +1,21 @@
 // Cloudflare 배포 설정.
-// 지금은 정적 파일(dist/)만 내보낸다. 3단계(실시간 접속)에서 Worker 코드와 Durable Objects 를 추가한다.
+// /ws 는 Worker 코드(열람실 연결)로, 나머지는 정적 파일(dist/)로.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hyoolib",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/ws"]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // 무료 등급은 SQLite 방식 Durable Object 만 쓸 수 있다
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   "workers_dev": true,
   "observability": { "enabled": false }
 }

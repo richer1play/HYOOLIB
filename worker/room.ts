@@ -1,0 +1,181 @@
+// 열람실 하나 = Durable Object 하나.
+// 접속 상태는 WebSocket 에 붙여 두는 작은 메모(attachment)에만 둔다 → 모두 조용히 앉아 있으면
+// 객체가 잠들어도(hibernation) 상태가 남고, 깨어나는 건 메시지가 올 때뿐이라 무료 등급으로 충분하다.
+
+import { DurableObject } from "cloudflare:workers";
+import { SPAWN } from "../src/shared/layout";
+import {
+  ROOM_CAPACITY, MAX_MSG_LENGTH, parseClientMsg, type PeerState, type ServerMsg,
+} from "../src/shared/protocol";
+
+interface Conn {
+  room: number;
+  peer: PeerState | null; // hello 전에는 null
+  win: number; // 빈도 제한 창 시작 시각
+  n: number; // 창 안에서 받은 메시지 수
+  lastEmote: number;
+}
+
+const RATE_WINDOW_MS = 10_000;
+const RATE_MAX = 40; // 10초에 40개 넘게 보내면 연결을 끊는다
+const EMOTE_GAP_MS = 1500; // 손 흔들기·차 건네기는 1.5초에 한 번
+
+export class Room extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // 연결 유지용 "ping" 에는 객체를 깨우지 않고 바로 "pong"
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const room = Number(new URL(request.url).searchParams.get("room")) || 1;
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+
+    if (this.ctx.getWebSockets().length > ROOM_CAPACITY) {
+      this.send(server, { t: "full", room });
+      server.close(4001, "full");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0 };
+    server.serializeAttachment(conn);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (typeof raw !== "string" || raw.length > MAX_MSG_LENGTH) return this.kick(ws, "bad message");
+    const c = ws.deserializeAttachment() as Conn | null;
+    if (!c) return this.kick(ws, "no state");
+
+    const now = Date.now();
+    if (now - c.win > RATE_WINDOW_MS) {
+      c.win = now;
+      c.n = 0;
+    }
+    if (++c.n > RATE_MAX) return this.kick(ws, "too many messages");
+
+    const m = parseClientMsg(raw);
+    if (m) this.handle(ws, c, m, now);
+    ws.serializeAttachment(c);
+  }
+
+  private handle(ws: WebSocket, c: Conn, m: NonNullable<ReturnType<typeof parseClientMsg>>, now: number) {
+    if (!c.peer) {
+      if (m.t !== "hello") return;
+      const peer: PeerState = {
+        id: crypto.randomUUID().slice(0, 8),
+        name: m.name,
+        look: m.look,
+        x: SPAWN.x,
+        y: SPAWN.y,
+        seat: null,
+        status: null,
+      };
+      c.peer = peer;
+      this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers().filter((p) => p.id !== peer.id) });
+      this.broadcast({ t: "join", peer }, ws);
+      return;
+    }
+
+    const p = c.peer;
+    switch (m.t) {
+      case "move":
+        p.x = m.x;
+        p.y = m.y;
+        p.seat = null;
+        p.status = null;
+        this.broadcast({ t: "move", id: p.id, x: m.x, y: m.y }, ws);
+        break;
+      case "sit":
+        if (this.peers().some((o) => o.id !== p.id && o.seat === m.seat)) {
+          this.send(ws, { t: "seatTaken", seat: m.seat });
+          break;
+        }
+        p.seat = m.seat;
+        this.broadcast({ t: "sit", id: p.id, seat: m.seat }, ws);
+        break;
+      case "stand":
+        p.seat = null;
+        p.status = null;
+        this.broadcast({ t: "stand", id: p.id }, ws);
+        break;
+      case "status":
+        if (!p.seat) break;
+        p.status = m.s;
+        this.broadcast({ t: "status", id: p.id, s: m.s }, ws);
+        break;
+      case "emote":
+        if (now - c.lastEmote < EMOTE_GAP_MS) break;
+        if (m.to && !this.peers().some((o) => o.id === m.to)) break;
+        c.lastEmote = now;
+        this.broadcast({ t: "emote", id: p.id, k: m.k, ...(m.to ? { to: m.to } : {}) }, ws);
+        break;
+      case "hello":
+        break; // 이미 들어와 있음
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    this.left(ws);
+    // 닫기 인사에 답해서 연결을 마무리
+    try {
+      if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason);
+      else ws.close();
+    } catch {
+      /* 이미 닫힘 */
+    }
+  }
+
+  async webSocketError(ws: WebSocket) {
+    this.left(ws);
+  }
+
+  private left(ws: WebSocket) {
+    const c = ws.deserializeAttachment() as Conn | null;
+    if (!c?.peer) return;
+    const id = c.peer.id;
+    c.peer = null;
+    ws.serializeAttachment(c);
+    this.broadcast({ t: "leave", id }, ws);
+  }
+
+  private kick(ws: WebSocket, reason: string) {
+    this.left(ws);
+    try {
+      ws.close(4008, reason);
+    } catch {
+      /* 이미 닫힘 */
+    }
+  }
+
+  private peers(): PeerState[] {
+    const out: PeerState[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      const c = ws.deserializeAttachment() as Conn | null;
+      if (c?.peer) out.push(c.peer);
+    }
+    return out;
+  }
+
+  private send(ws: WebSocket, msg: ServerMsg) {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      /* 닫히는 중 */
+    }
+  }
+
+  private broadcast(msg: ServerMsg, except?: WebSocket) {
+    const text = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === except) continue;
+      const c = ws.deserializeAttachment() as Conn | null;
+      if (!c?.peer) continue; // 아직 인사 전인 연결에는 보내지 않음
+      try {
+        ws.send(text);
+      } catch {
+        /* 닫히는 중 */
+      }
+    }
+  }
+}

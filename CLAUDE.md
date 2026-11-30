@@ -16,37 +16,40 @@
 ```
 index.html              앱 (열람증 입장 → 열람실)
 preview.html            픽셀 시안 보드 (개발 서버 전용, 배포 안 함)
-src/main.ts             앱 시작점: 입장, 화면 누르기, 하단 독, 시트, 타이머 연결
-src/art/pixel.ts        스프라이트 도구 (글자 격자 → 픽셀, sym() 좌우 대칭)
-src/art/palette.ts      공용 색상표 — 새 색은 여기 먼저 추가
-src/art/minimi.ts       미니미 (16x20, 머리 3종 × 자세 5종 × 걸음 3프레임, 꾸미기 Look)
-src/art/icons.ts        상태 아이콘 (9x7) + 말풍선
-src/art/room.ts         제1열람실 그림 (320x192), 좌석 16개, 소품 위치
-src/game/world.ts       걸을 수 있는 곳, 좌석·소품 클릭 영역과 다가설 위치
-src/game/path.ts        4px 격자 길찾기
-src/game/avatar.ts      한 사람 (이동, 앉기, 상태, 말풍선)
-src/game/scene.ts       깊이 정렬 그리기
-src/game/view.ts        화면 배율·카메라 (휴대폰은 확대해서 따라감)
-src/state/              자동 별명, 브라우저 저장, 집중 타이머, 종소리
+src/main.ts             앱 시작점: 입장, 화면 누르기, 다른 사람 표시, 하단 독, 시트, 타이머
+src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM 금지)
+  layout.ts             방 배치: 좌석·소품 좌표, 입장 위치
+  names.ts              자동 별명 목록 (서버는 이 목록의 이름만 받음)
+  protocol.ts           메시지 형식, 정원(16), 입력 검사
+src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
+src/art/                픽셀 그림 (pixel, palette, minimi, icons, room)
+src/game/               열람실 동작 (world 충돌, path 길찾기, avatar 한 사람, scene 그리기, view 카메라)
+src/state/              브라우저 저장, 집중 타이머, 종소리
 src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만)
-scripts/screenshot.mjs  시안 보드 → shots/room.png, shots/sheet.png
-scripts/app-shot.mjs    앱 자동 점검 (데스크톱·휴대폰) → shots/app-*.png
+worker/index.ts         Cloudflare Worker: /ws 만 처리, 나머지는 정적 파일
+worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
+scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
 ```
 
 ## 명령
 
-- `npm run dev` — 개발 서버 (앱: `/`, 시안 보드: `/preview.html`)
-- `npm run check` — 타입 검사
+- `npm run dev` — 화면 개발 서버 (서버 없음 → 혼자 모드. 앱: `/`, 시안 보드: `/preview.html`)
+- `npm run dev:full` — 빌드 후 실제와 같은 로컬 서버 (http://localhost:8787, 실시간 포함)
+- `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대까지 자동으로 눌러 보고 스크린샷
-- `npm run shot:live` — 같은 점검을 실제 사이트(https://hyoolib.richer1play.workers.dev)에서 (shots/live-*.png)
+- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 정원 초과(17번째 → 다음 열람실)
+- `node scripts/server-test.mjs` — `dev:full` 켠 상태에서 서버 규칙 시험 (이름 검사, 좌석, 빈도 제한 등)
+- `npm run shot:live` / `SITE_URL=https://hyoolib.richer1play.workers.dev node scripts/multi-shot.mjs` — 실제 사이트 점검
 
 ## 배포
 
 - **Workers Builds 사용 중 (2026-11-30 연결).** Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포한다. 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`).
-- **`main` 에 푸시 = 바로 실제 서비스 반영.** 푸시 전에 `npm run check` 와 `npm run shot:app` 이 통과해야 한다.
+- **`main` 에 푸시 = 바로 실제 서비스 반영.** 푸시 전에 `npm run check`, `npm run shot:app`, `npm run shot:multi` 가 통과해야 한다.
+- `wrangler.jsonc` 를 바꾸면 `npm run check` 가 `worker-configuration.d.ts`(타입, git 에 안 올림)를 다시 만든다.
+- Durable Object 클래스를 추가·이름 변경할 때는 `migrations` 에 새 tag 를 덧붙인다 (기존 tag 는 고치지 않는다).
 - 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.
 - 실제 주소: https://hyoolib.richer1play.workers.dev — 푸시하고 1~2분 뒤 `npm run shot:live` 로 반영됐는지 확인한다 (화면의 `/assets/index-*.js` 이름이 로컬 `npm run build` 결과와 같으면 최신).
 
@@ -54,5 +57,6 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 
 - 그림은 외부 이미지 파일 대신 코드(글자 격자)로 그린다. docs/STYLE.md 를 따른다.
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
+- 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다.
 - 앱 글꼴은 갈무리11 하나만 쓴다. 큰 글자는 12px 의 정수배(24, 36, 48px).
 - 사용자와는 한국어로 소통한다.

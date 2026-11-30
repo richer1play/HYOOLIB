@@ -1,0 +1,152 @@
+// 실시간 점검: 브라우저 두 개(데스크톱 A, 휴대폰 B)가 같은 열람실에 들어와 서로 보이는지,
+// 앉기·상태·차 건네기가 전달되는지, 정원이 차면 다음 열람실로 가는지 확인하고 화면을 저장한다.
+// 사용: npm run shot:multi                → 로컬 서버(wrangler dev)를 직접 띄워서 점검
+//      SITE_URL=https://... node scripts/multi-shot.mjs → 배포된 사이트 점검 (정원 시험은 건너뜀)
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+
+const require = createRequire(import.meta.url);
+let pw;
+try {
+  pw = require("playwright");
+} catch {
+  pw = require("/opt/node-tools/node_modules/playwright");
+}
+const { chromium, devices } = pw;
+
+const SITE = process.env.SITE_URL?.replace(/\/$/, "");
+const PORT = 8788;
+const BASE = SITE ?? `http://localhost:${PORT}`;
+const PREFIX = SITE ? "live-multi" : "multi";
+mkdirSync("shots", { recursive: true });
+
+let server = null;
+if (!SITE) {
+  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT)], {
+    env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+    stdio: "ignore",
+    detached: true,
+  });
+  for (let i = 0; i < 90; i++) {
+    try {
+      if ((await fetch(BASE)).ok) break;
+    } catch {
+      /* 아직 */
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+let failed = 0;
+const ok = (cond, label) => {
+  console.log(`${cond ? "통과" : "실패"}  ${label}`);
+  if (!cond) failed++;
+};
+const problems = [];
+
+const browser = await chromium.launch();
+async function enter(name, options) {
+  const ctx = await browser.newContext(options);
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
+  page.on("console", (m) => m.type() === "error" && problems.push(`[${name}] ${m.text()}`));
+  await page.goto(BASE + "/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.click("#enter");
+  await page.waitForFunction(() => window.__hyu?.net.state === "online", null, { timeout: 15000 });
+  const tapWorld = async (x, y) => {
+    const p = await page.evaluate(([x, y]) => window.__hyu.view.toClient(x, y), [x, y]);
+    await page.mouse.click(p.x, p.y);
+  };
+  return { ctx, page, tapWorld };
+}
+const people = (page) => page.evaluate(() => document.getElementById("people").textContent);
+
+const A = await enter("A", { viewport: { width: 1280, height: 860 } });
+const roomA = await A.page.evaluate(() => window.__hyu.net.room);
+const B = await enter("B", { ...devices["iPhone 13"] });
+const roomB = await B.page.evaluate(() => window.__hyu.net.room);
+ok(roomA === roomB, `두 사람이 같은 열람실 (제${roomA}열람실)`);
+await A.page.waitForFunction(() => window.__hyu.peers.size >= 1, null, { timeout: 5000 });
+ok((await people(A.page)).startsWith("지금 "), `A 화면 인원 표시: ${await people(A.page)}`);
+
+// A 가 t1n2 에 앉고 '공부'
+await A.tapWorld(36 + 34, 104 - 10);
+const aId = await A.page.evaluate(() => window.__hyu.net.myId);
+await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.seat?.id === "t1n2", aId, { timeout: 15000 });
+ok(true, "B 화면에서 A 가 걸어가 t1n2 에 앉음");
+await A.page.waitForFunction(() => window.__hyu.me.seat?.id === "t1n2", null, { timeout: 15000 });
+await A.page.click('[data-status="studying"]');
+await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.status === "studying", aId, { timeout: 5000 });
+ok(true, "B 화면에서 A 의 말풍선이 '공부'로 바뀜");
+
+// B 가 앉아 있는 A 를 눌러 차 건네기 (휴대폰은 화면이 좁으니 A 쪽으로 먼저 걸어간다)
+await B.tapWorld(100, 140);
+await B.page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 15000 });
+await B.page.waitForTimeout(800); // 카메라가 따라올 시간
+const aHead = await B.page.evaluate((id) => window.__hyu.peers.get(id).headTop(), aId);
+await B.tapWorld(aHead.x, aHead.y + 8);
+await B.page.waitForSelector("#p-tea", { timeout: 5000 });
+ok((await B.page.textContent("#sheet-title")) === (await A.page.evaluate(() => window.__hyu.me.name)), "A 를 누르면 A 의 이름이 뜬 시트");
+await B.page.screenshot({ path: `shots/${PREFIX}-B-person.png` });
+await B.page.click("#p-tea");
+await A.page.waitForFunction(() => document.getElementById("toast").textContent.includes("차 한 잔을 건넸어요"), null, { timeout: 5000 });
+ok(true, "A 에게 '차 한 잔을 건넸어요' 알림");
+await A.page.waitForTimeout(300);
+await A.page.screenshot({ path: `shots/${PREFIX}-A-tea.png` });
+
+// B 가 A 의 자리(t1n2)를 누르면 걸어가지 않고 A 의 시트가 뜸
+await B.page.keyboard.press("Escape");
+await B.tapWorld(36 + 34, 104 - 4);
+await B.page.waitForTimeout(300);
+const bClaim = await B.page.evaluate(() => window.__hyu.me.seatClaim);
+ok(bClaim !== "t1n2", "남이 앉은 자리를 눌러도 그리로 가지 않음");
+
+// B 는 맞은편 t1s2 에 앉기
+await B.page.keyboard.press("Escape");
+await B.tapWorld(36 + 34, 104 + 16);
+await B.page.waitForFunction(() => window.__hyu.me.seat?.id === "t1s2", null, { timeout: 15000 });
+const bId = await B.page.evaluate(() => window.__hyu.net.myId);
+await A.page.waitForFunction((id) => window.__hyu.peers.get(id)?.seat?.id === "t1s2", bId, { timeout: 15000 });
+await A.page.waitForTimeout(500);
+await A.page.screenshot({ path: `shots/${PREFIX}-A-together.png` });
+await B.page.screenshot({ path: `shots/${PREFIX}-B-together.png` });
+ok(true, "B 가 맞은편에 앉은 모습이 A 화면에 보임");
+
+// B 가 나가면 A 에서 사라짐
+await B.ctx.close();
+await A.page.waitForFunction((id) => !window.__hyu.peers.has(id), bId, { timeout: 10000 });
+ok(true, "B 가 나가면 A 화면에서 사라짐");
+
+// 정원: A + 15명 = 16명이면, 다음 사람은 제(N+1)열람실로
+if (!SITE) {
+  const wsBase = BASE.replace(/^http/, "ws");
+  const fillers = [];
+  const others = await A.page.evaluate(() => window.__hyu.peers.size);
+  for (let i = 0; i < 15 - others; i++) {
+    const ws = new WebSocket(`${wsBase}/ws?room=${roomA}`, { headers: { Origin: BASE } });
+    await new Promise((r) => (ws.onopen = r));
+    ws.send(JSON.stringify({ t: "hello", name: "작은 구름", look: [0, 0, 0] }));
+    fillers.push(ws);
+  }
+  await A.page.waitForFunction(() => document.getElementById("people").textContent === "지금 16명", null, { timeout: 10000 });
+  ok(true, "A 화면: 지금 16명");
+  const C = await enter("C", { viewport: { width: 1280, height: 860 } });
+  const roomC = await C.page.evaluate(() => window.__hyu.net.room);
+  ok(roomC === roomA + 1, `17번째 사람은 제${roomC}열람실로 안내됨`);
+  ok((await C.page.textContent("#room-name")) === `제${roomA + 1}열람실`, "화면 위쪽 열람실 이름도 바뀜");
+  await C.page.screenshot({ path: `shots/${PREFIX}-C-room2.png` });
+  fillers.forEach((ws) => ws.close());
+  await C.ctx.close();
+}
+
+await A.ctx.close();
+await browser.close();
+if (server) process.kill(-server.pid);
+if (problems.length) {
+  console.error("브라우저 오류:\n" + problems.join("\n"));
+  failed++;
+}
+console.log(failed ? `\n${failed}개 실패` : "\n실시간 점검 모두 통과");
+process.exit(failed ? 1 : 0);

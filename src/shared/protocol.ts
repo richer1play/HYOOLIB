@@ -1,0 +1,97 @@
+// 화면 ↔ 서버 메시지 형식. "가벼움" 원칙: 위치를 흘려보내지 않고, 일이 생길 때만 짧은 이벤트를 보낸다.
+// 서버는 여기 parseClientMsg 를 통과한 메시지만 받아들인다.
+
+import { ROOM_W, ROOM_H, SEAT_IDS } from "./layout";
+import { isValidNickname } from "./names";
+
+/** 열람실 하나의 정원 (= 좌석 수). 꽉 차면 다음 열람실로 */
+export const ROOM_CAPACITY = 16;
+export const MAX_ROOMS = 50;
+
+export const STATUSES = ["reading", "studying", "music", "tea"] as const;
+export type StatusId = (typeof STATUSES)[number];
+
+/** 손 흔들기, 차 건네기 */
+export const EMOTES = ["wave", "tea"] as const;
+export type EmoteId = (typeof EMOTES)[number];
+
+/** [머리 모양, 머리색, 옷] 번호. 화면은 개수로 나눈 나머지를 쓰므로 서버는 범위만 본다 */
+export type LookTuple = [number, number, number];
+
+export interface PeerState {
+  id: string;
+  name: string;
+  look: LookTuple;
+  x: number; // 마지막으로 가려던 곳 (나중에 들어온 사람에게 보여줄 위치)
+  y: number;
+  seat: string | null;
+  status: StatusId | null;
+}
+
+export type ClientMsg =
+  | { t: "hello"; name: string; look: LookTuple }
+  | { t: "move"; x: number; y: number }
+  | { t: "sit"; seat: string }
+  | { t: "stand" }
+  | { t: "status"; s: StatusId | null }
+  | { t: "emote"; k: EmoteId; to?: string };
+
+export type ServerMsg =
+  | { t: "welcome"; id: string; room: number; peers: PeerState[] }
+  | { t: "full"; room: number }
+  | { t: "join"; peer: PeerState }
+  | { t: "leave"; id: string }
+  | { t: "move"; id: string; x: number; y: number }
+  | { t: "sit"; id: string; seat: string }
+  | { t: "stand"; id: string }
+  | { t: "status"; id: string; s: StatusId | null }
+  | { t: "emote"; id: string; k: EmoteId; to?: string }
+  | { t: "seatTaken"; seat: string };
+
+export const MAX_MSG_LENGTH = 512;
+
+const isInt = (v: unknown, lo: number, hi: number): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+
+const clampCoord = (v: unknown, hi: number): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(hi, Math.round(v))) : null;
+
+/** 받은 글자를 검사해서 올바른 메시지면 돌려주고, 아니면 null */
+export function parseClientMsg(raw: string): ClientMsg | null {
+  if (raw.length > MAX_MSG_LENGTH) return null;
+  let m: Record<string, unknown>;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    m = v as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  switch (m.t) {
+    case "hello": {
+      const look = m.look;
+      if (!isValidNickname(m.name)) return null;
+      if (!Array.isArray(look) || look.length !== 3 || !look.every((n) => isInt(n, 0, 31))) return null;
+      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]] };
+    }
+    case "move": {
+      const x = clampCoord(m.x, ROOM_W);
+      const y = clampCoord(m.y, ROOM_H);
+      return x === null || y === null ? null : { t: "move", x, y };
+    }
+    case "sit":
+      return typeof m.seat === "string" && SEAT_IDS.has(m.seat) ? { t: "sit", seat: m.seat } : null;
+    case "stand":
+      return { t: "stand" };
+    case "status":
+      if (m.s === null) return { t: "status", s: null };
+      return STATUSES.includes(m.s as StatusId) ? { t: "status", s: m.s as StatusId } : null;
+    case "emote": {
+      if (!EMOTES.includes(m.k as EmoteId)) return null;
+      if (m.to !== undefined && !(typeof m.to === "string" && m.to.length <= 16)) return null;
+      return { t: "emote", k: m.k as EmoteId, ...(m.to ? { to: m.to as string } : {}) };
+    }
+    default:
+      return null;
+  }
+}

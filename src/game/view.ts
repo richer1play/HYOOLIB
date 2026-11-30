@@ -93,9 +93,9 @@ export class View {
       const padX = 5 * this.dpr;
       const w = Math.ceil(ctx.measureText(l.text).width + padX * 2);
       const h = Math.round(fontPx * 1.45);
-      ctx.fillStyle = "rgba(255, 246, 220, 0.95)";
+      ctx.fillStyle = l.me ? "rgba(255, 246, 220, 0.95)" : "rgba(26, 35, 66, 0.92)";
       ctx.fillRect(x - Math.round(w / 2), y - h + Math.round(fontPx * 0.3), w, h);
-      ctx.fillStyle = "#7a3b30";
+      ctx.fillStyle = l.me ? "#7a3b30" : "#f6ecd6";
       ctx.fillText(l.text, x, y);
     }
     ctx.restore();

@@ -4,9 +4,18 @@ import { sprite, bake, Painter, type Sprite } from "./pixel";
 import { C } from "./palette";
 
 export type Status = "reading" | "studying" | "music" | "tea";
-export type Emote = Status | "heart";
+export type Emote = Status | "heart" | "wave";
 
 const ICONS: Record<Emote, Sprite> = {
+  wave: sprite("icon-wave", [
+    ".o.o.o...",
+    "osososo.o",
+    "osososoos",
+    "ossssssso",
+    "osssssso.",
+    ".oSsSso..",
+    "..oooo...",
+  ]),
   heart: sprite("icon-heart", [
     ".oo...oo.",
     "oPPo.oPPo",
@@ -60,6 +69,8 @@ const ICON_PAL = {
   N: C.pageShade,
   P: "#f4a3a0",
   y: "#e0b54a",
+  s: C.skin,
+  S: C.skinShade,
   k: "#e8c49a",
   R: "#d9604a",
   q: "#b8c4d8",

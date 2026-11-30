@@ -14,6 +14,7 @@ export interface Label {
   text: string;
   x: number; // 방 좌표 (글자 가운데)
   y: number; // 방 좌표 (글자 아랫줄)
+  me: boolean;
 }
 
 export class Scene {
@@ -31,7 +32,8 @@ export class Scene {
     drawBackground(new Painter(this.bg.getContext("2d")!));
   }
 
-  draw(avatars: Avatar[], me: Avatar): Label[] {
+  /** avatars: 나를 포함한 모든 사람. named: 이름표를 보여줄 다른 사람 */
+  draw(avatars: Avatar[], me: Avatar, named: Avatar[] = []): Label[] {
     const p = this.p;
     p.ctx.clearRect(0, 0, ROOM_W, ROOM_H);
     p.blit(this.bg, 0, 0);
@@ -115,8 +117,11 @@ export class Scene {
     }
     if (performance.now() < this.catEmoteUntil) drawBubble(p, "heart", PROPS.cat.x + 4, PROPS.cat.y);
 
-    const head = me.headTop();
-    const bubble = me.emote || (me.seat && me.status);
-    return [{ text: me.name, x: head.x, y: head.y - (bubble ? 13 : 2) }];
+    const label = (a: Avatar, isMe: boolean): Label => {
+      const head = a.headTop();
+      const bubble = a.emote || (a.seat && a.status);
+      return { text: a.name, x: head.x, y: head.y - (bubble ? 13 : 2), me: isMe };
+    };
+    return [...named.filter((a) => a !== me).map((a) => label(a, false)), label(me, true)];
   }
 }

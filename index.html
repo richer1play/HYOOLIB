@@ -12,16 +12,17 @@
       <header id="hud" hidden>
         <div class="place">
           <span class="logo">휴앤서관</span>
-          <span class="room">제1열람실</span>
+          <span class="room" id="room-name">제1열람실</span>
         </div>
         <div class="chips">
+          <span id="people" class="chip quiet" role="status">연결 중</span>
           <span id="today" class="chip quiet">오늘 0분</span>
           <button id="timer-chip" class="chip" type="button" aria-haspopup="dialog">집중 25:00</button>
         </div>
       </header>
 
       <main id="stage-wrap">
-        <canvas id="stage" aria-label="휴앤서관 제1열람실. 바닥을 누르면 걸어가고, 빈 의자를 누르면 앉아요."></canvas>
+        <canvas id="stage" aria-label="휴앤서관 열람실. 바닥을 누르면 걸어가고, 빈 의자를 누르면 앉아요. 다른 사람을 누르면 손을 흔들거나 차를 건넬 수 있어요."></canvas>
         <div id="toast" role="status" aria-live="polite"></div>
       </main>
 

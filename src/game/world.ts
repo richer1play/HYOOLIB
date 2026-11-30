@@ -1,9 +1,9 @@
 // 열람실의 "규칙" 데이터: 어디를 걸을 수 있는지, 좌석·소품을 누르면 어디로 가는지.
 // 그림은 art/room.ts, 여기는 좌표와 충돌만.
 
-import { ROOM_W, ROOM_H, TABLES, SEATS, PROPS, type Seat } from "../art/room";
+import { ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, type Seat } from "../shared/layout";
 
-export { ROOM_W, ROOM_H, TABLES, SEATS };
+export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN };
 export type { Seat };
 
 /** 캐릭터 발 위치 기준으로 못 가는 사각형들 */
@@ -30,9 +30,6 @@ export function isWalkable(x: number, y: number): boolean {
   if (x < MARGIN || x > ROOM_W - MARGIN || y < MARGIN || y > ROOM_H - 3) return false;
   return !BLOCKERS.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 }
-
-/** 입장 위치 (입구 매트) */
-export const SPAWN = { x: 160, y: 186 };
 
 /** 좌석에 앉기 전에 서는 자리 (발 위치) */
 export function seatApproach(s: Seat): { x: number; y: number } {

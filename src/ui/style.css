@@ -83,6 +83,11 @@ button {
 .room { color: var(--moon); }
 
 .chips { display: flex; gap: 6px; }
+/* 좁은 화면에서는 "오늘 N분" 을 타이머 시트 안에서만 보여 준다 */
+@media (max-width: 480px) {
+  #today { display: none; }
+  #hud { padding: 10px 12px; }
+}
 
 .chip {
   border: 0;
@@ -362,6 +367,9 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 .row { display: flex; gap: 6px; }
 .row > * { flex: 1; }
 .row .primary { margin: 0; padding: 8px; }
+
+/* 사람 시트 */
+.person-status { color: var(--moon); }
 
 /* 책 제목 입력 */
 .book-input {

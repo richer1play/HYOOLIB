@@ -8,11 +8,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && wrangler types > /dev/null 2>&1 && tsc --noEmit -p worker",
     "shot": "node scripts/screenshot.mjs",
     "shot:app": "node scripts/app-shot.mjs",
     "deploy": "npm run build && wrangler deploy",
-    "shot:live": "SITE_URL=https://hyoolib.richer1play.workers.dev/ node scripts/app-shot.mjs"
+    "shot:live": "SITE_URL=https://hyoolib.richer1play.workers.dev/ node scripts/app-shot.mjs",
+    "dev:full": "npm run build && wrangler dev --port 8787",
+    "shot:multi": "npm run build && node scripts/multi-shot.mjs"
   },
   "dependencies": {
     "galmuri": "2.40.3"

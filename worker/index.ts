@@ -3,10 +3,24 @@
 import { MAX_ROOMS } from "../src/shared/protocol";
 
 export { Room } from "./room";
+export { Lobby } from "./lobby";
+
+// /api/rooms 응답을 이 Worker 안에서 잠깐 기억해 둔다 → 입장 화면을 여는 사람이 많아도 안내 데스크는 덜 깨운다
+const LOBBY_CACHE_MS = 10_000;
+let lobbyCache: { at: number; body: string } | null = null;
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/rooms") {
+      // 열람실 목록과 오늘의 숫자 (안내 데스크)
+      if (!lobbyCache || Date.now() - lobbyCache.at > LOBBY_CACHE_MS) {
+        lobbyCache = { at: Date.now(), body: JSON.stringify(await env.LOBBY.getByName("lobby").snapshot()) };
+      }
+      return new Response(lobbyCache.body, {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     if (url.pathname !== "/ws") return env.ASSETS.fetch(request);
 
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {

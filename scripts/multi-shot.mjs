@@ -4,7 +4,9 @@
 //      SITE_URL=https://... node scripts/multi-shot.mjs → 배포된 사이트 점검 (정원 시험은 건너뜀)
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 let pw;
@@ -23,7 +25,9 @@ mkdirSync("shots", { recursive: true });
 
 let server = null;
 if (!SITE) {
-  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT)], {
+  // 지난 시험의 열람실 기록이 섞이지 않게 매번 빈 저장소로
+  const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
+  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -77,12 +81,14 @@ const aId = await A.page.evaluate(() => window.__hyu.net.myId);
 await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.seat?.id === "t1n2", aId, { timeout: 15000 });
 ok(true, "B 화면에서 A 가 걸어가 t1n2 에 앉음");
 await A.page.waitForFunction(() => window.__hyu.me.seat?.id === "t1n2", null, { timeout: 15000 });
-await A.page.click('[data-status="studying"]');
+await A.page.click("#status-chip");
+await A.page.click('#sheet [data-status="studying"]');
 await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.status === "studying", aId, { timeout: 5000 });
 ok(true, "B 화면에서 A 의 말풍선이 '공부'로 바뀜");
 
 // A 가 '읽기' → 서가에서 「진달래꽃」 → B 화면에 A 가 읽는 작품이 전달됨
-await A.page.click('[data-status="reading"]');
+await A.page.click("#status-chip");
+await A.page.click('#sheet [data-status="reading"]');
 await A.page.locator("#sheet .shelf-list button", { hasText: "진달래꽃" }).first().click();
 await A.page.waitForFunction(() => document.querySelectorAll("#reader-text p").length > 2, null, { timeout: 10000 });
 await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.book === "jindallae", aId, { timeout: 5000 });
@@ -123,6 +129,31 @@ await A.page.screenshot({ path: `shots/${PREFIX}-A-together.png` });
 await B.page.screenshot({ path: `shots/${PREFIX}-B-together.png` });
 ok(true, "B 가 맞은편에 앉은 모습이 A 화면에 보임");
 
+// 안내 데스크: 열람실 목록에 두 사람, 오늘 발걸음, 함께 넘긴 책장
+// /api/rooms 는 10초 동안 같은 답을 돌려주므로 매번 10초 넘게 기다렸다가 읽는다
+const lobby = async () => {
+  await A.page.waitForTimeout(10_500);
+  return A.page.evaluate(() => fetch("/api/rooms").then((r) => r.json()));
+};
+const lob1 = await lobby();
+ok(lob1.rooms.some((r) => r.n === roomA && r.count >= 2), `열람실 목록: 제${roomA}열람실 ${lob1.rooms.find((r) => r.n === roomA)?.count}명`);
+ok(lob1.today.visits >= 2, `오늘 발걸음 ${lob1.today.visits}`);
+await A.page.click("#flip-btn");
+for (let i = 0; i < 3; i++) {
+  await A.page.click("#ritual-book-btn");
+  await A.page.waitForTimeout(320);
+}
+await A.page.keyboard.press("Escape"); // 닫으면 넘긴 수를 보냄
+await A.page.waitForTimeout(600);
+const lob2 = await lobby();
+ok(lob2.today.flips - lob1.today.flips === 3, `함께 넘긴 책장이 3장 늘어남 (${lob1.today.flips} → ${lob2.today.flips})`);
+await A.page.click("#room-name");
+await A.page.waitForFunction(() => document.querySelectorAll("#room-list button").length >= 2, null, { timeout: 8000 });
+const roomList = await A.page.textContent("#room-list");
+ok(roomList.includes("지금 여기") && roomList.includes("비어 있어요"), `열람실 시트: ${roomList.replace(/\s+/g, " ").slice(0, 60)}`);
+await A.page.screenshot({ path: `shots/${PREFIX}-A-rooms.png` });
+await A.page.keyboard.press("Escape");
+
 // B 가 나가면 A 에서 사라짐
 await B.ctx.close();
 await A.page.waitForFunction((id) => !window.__hyu.peers.has(id), bId, { timeout: 10000 });
@@ -149,6 +180,18 @@ if (!SITE) {
   fillers.forEach((ws) => ws.close());
   await C.ctx.close();
 }
+
+// A 가 열람실 목록에서 다른 열람실로 옮겨 감
+await A.page.click("#room-name");
+await A.page.waitForFunction(() => [...document.querySelectorAll("#room-list button")].some((b) => !b.disabled), null, { timeout: 8000 });
+const target = await A.page.evaluate(() => {
+  const b = [...document.querySelectorAll("#room-list button")].find((b) => !b.disabled);
+  const n = Number(b.textContent.match(/제(\d+)열람실/)[1]);
+  b.click();
+  return n;
+});
+await A.page.waitForFunction((n) => window.__hyu.net.room === n && window.__hyu.net.state === "online", target, { timeout: 10000 });
+ok((await A.page.textContent("#room-name")) === `제${target}열람실`, `A 가 열람실 목록에서 제${target}열람실로 옮겨 감`);
 
 await A.ctx.close();
 await browser.close();

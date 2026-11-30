@@ -63,6 +63,29 @@ const ICONS: Record<Emote, Sprite> = {
   ]),
 };
 
+/** 하단 독 버튼 그림 (9x7) */
+export type UiIcon = "flip" | "photo";
+const UI_ICONS: Record<UiIcon, Sprite> = {
+  flip: sprite("icon-flip", [
+    ".....o...",
+    "....ono..",
+    "....onno.",
+    ".oooonnno",
+    "onnnonnno",
+    "onNnoNNNo",
+    "ooooooooo",
+  ]),
+  photo: sprite("icon-photo", [
+    "..ooo....",
+    "ooooooooo",
+    "oqqqqqqRo",
+    "oqqoooqqo",
+    "oqqowoqqo",
+    "oqqoooqqo",
+    "ooooooooo",
+  ]),
+};
+
 const ICON_PAL = {
   o: C.outline,
   n: C.page,
@@ -86,6 +109,16 @@ export function icon(s: Emote): HTMLCanvasElement {
   if (!c) {
     c = bake(ICONS[s], ICON_PAL);
     iconCache.set(s, c);
+  }
+  return c;
+}
+
+const uiCache = new Map<UiIcon, HTMLCanvasElement>();
+export function uiIcon(s: UiIcon): HTMLCanvasElement {
+  let c = uiCache.get(s);
+  if (!c) {
+    c = bake(UI_ICONS[s], ICON_PAL);
+    uiCache.set(s, c);
   }
   return c;
 }

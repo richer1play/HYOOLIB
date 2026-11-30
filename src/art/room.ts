@@ -304,7 +304,7 @@ const SHIN = ["..o...o", "..o...o", ".o.o..o", "o...o.o", "......o", ".o.....", 
 const GAN = ["oooo.o.", "...o.o.", "..o..oo", ".o...o.", ".....o.", ".o.....", ".ooooo."];
 const SINGAN = sprite("singan", SHIN.map((r, i) => r + ".." + GAN[i]));
 let singanC: HTMLCanvasElement | undefined;
-const singan = () => (singanC ??= bake(SINGAN, { o: "#7a3b30" }));
+export const singan = () => (singanC ??= bake(SINGAN, { o: "#7a3b30" }));
 
 // 이달의 신간 진열대 (표지를 앞으로 세워 둔 2단 진열대)
 const NEW_COVERS = ["#e7a6a6", "#4a6a9c", "#d9a94a", "#5e8c6a", "#8a5a8c"];
@@ -394,6 +394,10 @@ const CAT = sprite("cat", [
 let catC: HTMLCanvasElement | undefined;
 export const cat = () =>
   (catC ??= bake(CAT, { o: C.outline, x: "#e8a25a", X: "#c47f3e", z: C.outline, w: "#fff4dc" }));
+
+let hyuC: HTMLCanvasElement | undefined;
+/** "휴" 글자 (명패용, HD 에서도 씀) */
+export const hyuGlyph = (color = C.beam) => (hyuC ??= bake(HYU, { o: color }));
 
 // 손으로 찍은 "휴" 글자 (9x8)
 const HYU = sprite("hyu", [

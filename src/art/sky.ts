@@ -157,7 +157,11 @@ function cloudCount(w: Weather) {
   return { clear: 1, cloudy: 5, rain: 7, snow: 5 }[w];
 }
 
-export function drawSky(p: Painter, s: SkyState, tMs: number) {
+/** W·H 를 주면 그 크기 창에 맞춰 그린다 (HD 창문 78x69) */
+export function drawSky(p: Painter, s: SkyState, tMs: number, W = SKY_W, H = SKY_H) {
+  const kx = W / SKY_W;
+  const ky = H / SKY_H;
+  const R = Math.round;
   const tod = timeOfDay(s.hour);
   const t = tMs / 1000;
   const gloomOf = (w: Weather) => GLOOM[w];
@@ -169,8 +173,8 @@ export function drawSky(p: Painter, s: SkyState, tMs: number) {
 
   // 하늘 4단
   const bands = skyBands(s.hour).map((c) => lerp(c, lerp(gloomTo, c, dark), gloomAmt));
-  const bandH = Math.ceil(SKY_H / 4);
-  bands.forEach((c, i) => p.rect(0, i * bandH, SKY_W, bandH, css(c)));
+  const bandH = Math.ceil(H / 4);
+  bands.forEach((c, i) => p.rect(0, i * bandH, W, bandH, css(c)));
 
   const clearness = (w: Weather) => (w === "clear" ? 1 : w === "cloudy" ? 0.35 : 0);
   const visible = clearness(s.prev) * (1 - s.mix) + clearness(s.weather) * s.mix;
@@ -179,16 +183,16 @@ export function drawSky(p: Painter, s: SkyState, tMs: number) {
   if (tod === "night") {
     for (const [i, st] of STARS.entries()) {
       const tw = (Math.floor(t * 1.5) + i) % 7 === 0 ? 0.4 : 1;
-      if (visible * tw > 0.3) p.px(st.x, st.y, css(hex("#fff6c8"), visible * tw));
+      if (visible * tw > 0.3) p.px(R(st.x * kx), R(st.y * ky), css(hex("#fff6c8"), visible * tw));
     }
     if (visible > 0.2) {
-      p.disc(36, 9, 5, css(hex("#fff2b0"), visible));
-      p.disc(38, 7, 4, css(bands[0]));
+      p.disc(R(36 * kx), R(9 * ky), R(5 * kx), css(hex("#fff2b0"), visible));
+      p.disc(R(38 * kx), R(7 * ky), R(4 * kx), css(bands[0]));
     }
   } else if (visible > 0.1) {
     const sunY = tod === "day" ? 9 : 30; // 새벽·노을은 낮게
     const sunC = tod === "day" ? hex("#fff4c0") : hex("#ffb070");
-    p.disc(14, sunY, tod === "day" ? 3 : 4, css(sunC, visible));
+    p.disc(R(14 * kx), R(sunY * ky), R((tod === "day" ? 3 : 4) * kx), css(sunC, visible));
   }
 
   // 구름 (흘러감)
@@ -203,25 +207,28 @@ export function drawSky(p: Painter, s: SkyState, tMs: number) {
   const nClouds = Math.round(cloudCount(s.prev) * (1 - s.mix) + cloudCount(s.weather) * s.mix);
   for (let i = 0; i < nClouds; i++) {
     const c = CLOUDS[i];
-    const span = SKY_W + c.w + 10;
-    const x = Math.round(((c.x + t * c.speed) % span) - c.w);
-    p.rect(x + 2, c.y, c.w - 4, 2, css(cloudBase));
-    p.rect(x, c.y + 2, c.w, 3, css(cloudBase));
-    p.rect(x + 1, c.y + 4, c.w - 2, 1, css(cloudShade));
-    p.rect(x + Math.floor(c.w / 3), c.y - 1, Math.floor(c.w / 3), 1, css(cloudBase));
+    const cw = R(c.w * kx);
+    const cy = R(c.y * ky);
+    const span = W + cw + 10;
+    const x = R(((c.x * kx + t * c.speed * kx) % span) - cw);
+    p.rect(x + 2, cy, cw - 4, 2, css(cloudBase));
+    p.rect(x, cy + 2, cw, R(3 * ky), css(cloudBase));
+    p.rect(x + 1, cy + 2 + R(3 * ky) - 1, cw - 2, 1, css(cloudShade));
+    p.rect(x + Math.floor(cw / 3), cy - 1, Math.floor(cw / 3), 1, css(cloudBase));
   }
 
   // 지평선 지붕 (눈이 오면 하얗게 쌓임, 밤에는 창문 불빛)
   const roofC = tod === "night" ? hex("#10162a") : tod === "day" ? hex("#4e6a78") : hex("#3a3550");
   const snowAmt = (s.prev === "snow" ? 1 - s.mix : 0) + (s.weather === "snow" ? s.mix : 0);
-  for (let x = 0; x < SKY_W; x++) {
-    const top = SKY_H - ROOF[x];
-    p.rect(x, top, 1, ROOF[x], css(roofC));
+  for (let x = 0; x < W; x++) {
+    const rh = R(ROOF[Math.min(SKY_W - 1, Math.floor(x / kx))] * ky);
+    const top = H - rh;
+    p.rect(x, top, 1, rh, css(roofC));
     if (snowAmt > 0.3) p.px(x, top, css(hex("#f4f8ff"), Math.min(1, snowAmt)));
   }
   if (tod === "night" || tod === "sunset") {
     for (let h = 0; h < SKY_W / 7; h++) {
-      if (hash(h + 1501) < 0.6) p.px(h * 7 + 2, SKY_H - 2, css(hex("#ffd27a"), 0.9));
+      if (hash(h + 1501) < 0.6) p.rect(R((h * 7 + 2) * kx), H - R(2 * ky), kx > 1 ? 2 : 1, 1, css(hex("#ffd27a"), 0.9));
     }
   }
 
@@ -230,8 +237,8 @@ export function drawSky(p: Painter, s: SkyState, tMs: number) {
     const n = Math.floor(FLAKES.length * share);
     for (let i = 0; i < n; i++) {
       const f = FLAKES[i];
-      const y = (f.y + t * f.speed) % (SKY_H + 2);
-      const x = (f.x + Math.sin(t * 1.3 + f.phase) * f.sway + SKY_W) % SKY_W;
+      const y = (f.y * ky + t * f.speed * ky) % (H + 2);
+      const x = (f.x * kx + Math.sin(t * 1.3 + f.phase) * f.sway * kx + W) % W;
       p.rect(Math.round(x), Math.round(y), f.big ? 2 : 1, f.big ? 2 : 1, "#ffffff");
     }
   };
@@ -240,9 +247,9 @@ export function drawSky(p: Painter, s: SkyState, tMs: number) {
     const c = tod === "night" ? "rgba(140,164,210,0.75)" : "rgba(214,230,250,0.8)";
     for (let i = 0; i < n; i++) {
       const d = DROPS[i];
-      const y = (d.y + t * d.speed) % (SKY_H + 4);
-      const x = (((d.x - y * 0.25) % (SKY_W + 10)) + SKY_W + 10) % (SKY_W + 10);
-      p.rect(Math.round(x), Math.round(y), 1, 3, c);
+      const y = (d.y * ky + t * d.speed * ky) % (H + 4);
+      const x = (((d.x * kx - y * 0.25) % (W + 10)) + W + 10) % (W + 10);
+      p.rect(Math.round(x), Math.round(y), 1, R(3 * ky), c);
     }
   };
   const fx = (w: Weather, share: number) => {

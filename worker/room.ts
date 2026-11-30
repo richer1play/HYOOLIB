@@ -15,17 +15,24 @@ interface Conn {
   n: number; // 창 안에서 받은 메시지 수
   lastEmote: number;
   opened: number; // 연결된 시각
+  flips?: number; // 빈도 제한 창 안에서 받은 책장 수
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
+const LOBBY_EVERY_MS = 10 * 60_000; // 사람이 있는 동안 안내 데스크에 인원을 다시 알리는 간격
 
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 40; // 10초에 40개 넘게 보내면 연결을 끊는다
 const EMOTE_GAP_MS = 1500; // 손 흔들기·차 건네기는 1.5초에 한 번
+const FLIPS_MAX = 60; // 10초에 넘길 수 있는 책장 (손으로 넘기는 빠르기보다 넉넉히). 넘는 건 세지 않음
 
 export class Room extends DurableObject<Env> {
+  // 안내 데스크로 가는 길은 하나만 써서 알림이 보낸 순서대로 도착하게 한다
+  private lobby: DurableObjectStub<import("./lobby").Lobby>;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.lobby = env.LOBBY.getByName("lobby");
     // 연결 유지용 "ping" 에는 객체를 깨우지 않고 바로 "pong"
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -42,8 +49,10 @@ export class Room extends DurableObject<Env> {
     }
     const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0, opened: Date.now() };
     server.serializeAttachment(conn);
-    // 인사 없는 연결 정리 예약 (이미 예약돼 있으면 그대로)
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + HELLO_TIMEOUT_MS);
+    // 인사 없는 연결 정리 예약 (더 이른 예약이 있으면 그대로)
+    const at = await this.ctx.storage.getAlarm();
+    const due = Date.now() + HELLO_TIMEOUT_MS;
+    if (at === null || at > due) await this.ctx.storage.setAlarm(due);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -56,6 +65,7 @@ export class Room extends DurableObject<Env> {
     if (now - c.win > RATE_WINDOW_MS) {
       c.win = now;
       c.n = 0;
+      c.flips = 0;
     }
     if (++c.n > RATE_MAX) return this.kick(ws, "too many messages");
 
@@ -78,8 +88,10 @@ export class Room extends DurableObject<Env> {
         book: null,
       };
       c.peer = peer;
+      ws.serializeAttachment(c);
       this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers().filter((p) => p.id !== peer.id) });
       this.broadcast({ t: "join", peer }, ws);
+      this.ctx.waitUntil(this.tellLobby(c.room, !m.re));
       return;
     }
 
@@ -119,18 +131,31 @@ export class Room extends DurableObject<Env> {
         c.lastEmote = now;
         this.broadcast({ t: "emote", id: p.id, k: m.k, ...(m.to ? { to: m.to } : {}) }, ws);
         break;
+      case "flip": {
+        const n = Math.min(m.n, FLIPS_MAX - (c.flips ?? 0));
+        if (n <= 0) break;
+        c.flips = (c.flips ?? 0) + n;
+        this.ctx.waitUntil(this.lobby.addFlips(n).catch(() => {}));
+        break;
+      }
       case "hello":
         break; // 이미 들어와 있음
     }
   }
 
-  /** 인사 없이 15초 넘게 붙어 있는 연결을 닫는다. 아직 기다리는 연결이 있으면 다시 예약 */
+  /**
+   * 1) 인사 없이 15초 넘게 붙어 있는 연결을 닫는다.
+   * 2) 사람이 있으면 안내 데스크에 인원을 다시 알리고 10분 뒤에 또 깨어난다.
+   */
   async alarm() {
     const now = Date.now();
     let waiting = false;
+    let room = 0;
     for (const ws of this.ctx.getWebSockets()) {
       const c = ws.deserializeAttachment() as Conn | null;
-      if (!c || c.peer) continue;
+      if (!c) continue;
+      room = c.room;
+      if (c.peer) continue;
       if (now - c.opened >= HELLO_TIMEOUT_MS) {
         try {
           ws.close(4002, "no hello");
@@ -139,7 +164,10 @@ export class Room extends DurableObject<Env> {
         }
       } else waiting = true;
     }
+    const people = this.peers().length;
+    if (people > 0 && room) await this.tellLobby(room, false);
     if (waiting) await this.ctx.storage.setAlarm(now + HELLO_TIMEOUT_MS);
+    else if (people > 0) await this.ctx.storage.setAlarm(now + LOBBY_EVERY_MS);
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string) {
@@ -164,6 +192,17 @@ export class Room extends DurableObject<Env> {
     c.peer = null;
     ws.serializeAttachment(c);
     this.broadcast({ t: "leave", id }, ws);
+    this.ctx.waitUntil(this.tellLobby(c.room, false));
+  }
+
+  /** 안내 데스크에 이 열람실 인원을 알림 (실패해도 열람실은 그대로) */
+  private async tellLobby(room: number, joined: boolean) {
+    try {
+      await this.lobby.report(room, this.peers().length);
+      if (joined) await this.lobby.visit();
+    } catch {
+      /* 안내 데스크가 잠깐 안 돼도 무시 */
+    }
   }
 
   private kick(ws: WebSocket, reason: string) {

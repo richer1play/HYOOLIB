@@ -31,12 +31,13 @@ export interface PeerState {
 }
 
 export type ClientMsg =
-  | { t: "hello"; name: string; look: LookTuple }
+  | { t: "hello"; name: string; look: LookTuple; re?: true } // re: 다시 연결 (발걸음 수에 안 셈)
   | { t: "move"; x: number; y: number }
   | { t: "sit"; seat: string }
   | { t: "stand" }
   | { t: "status"; s: StatusId | null; book?: string }
-  | { t: "emote"; k: EmoteId; to?: string };
+  | { t: "emote"; k: EmoteId; to?: string }
+  | { t: "flip"; n: number };
 
 export type ServerMsg =
   | { t: "welcome"; id: string; room: number; peers: PeerState[] }
@@ -49,6 +50,13 @@ export type ServerMsg =
   | { t: "status"; id: string; s: StatusId | null; book: string | null }
   | { t: "emote"; id: string; k: EmoteId; to?: string }
   | { t: "seatTaken"; seat: string };
+
+/** GET /api/rooms 응답: 사람이 있는 열람실과 오늘의 숫자 (날짜는 한국 시각) */
+export interface LobbySnapshot {
+  capacity: number;
+  rooms: { n: number; count: number }[];
+  today: { date: string; visits: number; flips: number };
+}
 
 export const MAX_MSG_LENGTH = 512;
 
@@ -74,7 +82,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       const look = m.look;
       if (!isValidNickname(m.name)) return null;
       if (!Array.isArray(look) || look.length !== 3 || !look.every((n) => isInt(n, 0, 31))) return null;
-      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]] };
+      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}) };
     }
     case "move": {
       const x = clampCoord(m.x, ROOM_W);
@@ -96,6 +104,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (m.to !== undefined && !(typeof m.to === "string" && m.to.length <= 16)) return null;
       return { t: "emote", k: m.k as EmoteId, ...(m.to ? { to: m.to as string } : {}) };
     }
+    case "flip":
+      return isInt(m.n, 1, 30) ? { t: "flip", n: m.n } : null;
     default:
       return null;
   }

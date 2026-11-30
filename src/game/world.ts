@@ -4,7 +4,7 @@
 import { ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, type Seat } from "../shared/layout";
 import { SEASON } from "../state/season";
 
-export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN };
+export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN, PROPS };
 export type { Seat };
 
 /** 캐릭터 발 위치 기준으로 못 가는 사각형들 */
@@ -25,6 +25,7 @@ const BLOCKERS: Rect[] = [
     ? { x: 284, y: 80, w: 32, h: 26 } // 트리 + 선물
     : { x: PROPS.plantR.x, y: PROPS.plantR.y, w: 16, h: 30 },
   { x: PROPS.cat.x - 2, y: PROPS.cat.y + 2, w: 18, h: 8 },
+  { x: PROPS.donate.x - 1, y: PROPS.donate.y + 8, w: 18, h: 8 }, // 기증함 (윗부분은 앞으로 지나가도 됨)
 ];
 
 const MARGIN = 6; // 방 가장자리 여백
@@ -48,7 +49,7 @@ export function seatSpritePos(s: Seat): { x: number; y: number } {
 
 // ── 누를 수 있는 것들 ───────────────────────────────
 
-export type Spot = "stand" | "shelf" | "music" | "cat" | "window";
+export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate";
 
 interface SpotDef {
   id: Spot;
@@ -60,6 +61,7 @@ export const SPOTS: SpotDef[] = [
   { id: "stand", hit: { x: PROPS.stand.x, y: PROPS.stand.y - 12, w: 52, h: 56 }, approach: { x: 72, y: 166 } },
   { id: "music", hit: { x: PROPS.music.x, y: PROPS.music.y - 10, w: 46, h: 40 }, approach: { x: 256, y: 172 } },
   { id: "cat", hit: { x: PROPS.cat.x - 2, y: PROPS.cat.y - 2, w: 18, h: 12 }, approach: { x: 190, y: 166 } },
+  { id: "donate", hit: { x: PROPS.donate.x - 1, y: PROPS.donate.y - 2, w: 18, h: 18 }, approach: { x: PROPS.donate.x - 8, y: PROPS.donate.y + 12 } },
   { id: "shelf", hit: { x: 6, y: 8, w: 116, h: 64 }, approach: { x: 64, y: 86 } },
   { id: "shelf", hit: { x: 198, y: 8, w: 116, h: 64 }, approach: { x: 256, y: 86 } },
   { id: "window", hit: { x: 126, y: 8, w: 68, h: 64 }, approach: { x: 160, y: 86 } },

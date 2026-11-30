@@ -1,15 +1,19 @@
-// 화면 맞추기: 방(320x192)을 정수배로 키워 화면에 그리고,
+// 화면 맞추기: HD 그림(480x288)을 정수배로 키워 화면에 그리고,
 // 휴대폰처럼 좁은 화면에서는 크게 확대해서 내 캐릭터를 따라간다.
+// 위치(카메라·터치)는 논리 좌표(320x192). 그림 1px = 논리 1/1.5px.
 
 import { ROOM_W, ROOM_H } from "./world";
+import { ART_W, ART_H, ART } from "../art/hd/px";
 import type { Label } from "./scene";
 import type { Point } from "./path";
 
-/** 캐릭터(20px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
+/** 캐릭터(HD 32px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
 const MIN_CHAR_CSS = 40;
+const CHAR_ART_PX = 32;
 
 export class View {
-  scale = 1; // 방 1px = 기기 픽셀 몇 개
+  scale = 1; // 논리 1px = 기기 픽셀 몇 개 (= artScale × 1.5)
+  artScale = 1; // HD 그림 1px = 기기 픽셀 몇 개 (정수: 픽셀이 고르게 보이도록)
   camX = 0; // 화면 왼쪽 위에 오는 방 좌표
   camY = 0;
   private offX = 0; // 방이 화면보다 작을 때 가운데 정렬 여백 (기기 픽셀)
@@ -30,11 +34,12 @@ export class View {
     this.canvas.height = Math.round(rect.height * this.dpr);
     const W = this.canvas.width;
     const H = this.canvas.height;
-    const fit = Math.floor(Math.min(W / ROOM_W, H / ROOM_H));
-    const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / 20);
-    // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반(160px)은 보이게
-    const fillHeight = Math.min(Math.floor(H / ROOM_H), Math.floor(W / 160));
-    this.scale = Math.max(1, fit, minScale, fillHeight);
+    const fit = Math.floor(Math.min(W / ART_W, H / ART_H));
+    const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / CHAR_ART_PX);
+    // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게
+    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (ART_W / 2)));
+    this.artScale = Math.max(1, fit, minScale, fillHeight);
+    this.scale = this.artScale * ART;
     this.ctx.imageSmoothingEnabled = false;
   }
 
@@ -81,7 +86,7 @@ export class View {
     const sy = Math.round(this.camY * scale);
     ctx.save();
     ctx.translate(this.offX - sx, this.offY - sy);
-    ctx.drawImage(art, 0, 0, ROOM_W * scale, ROOM_H * scale);
+    ctx.drawImage(art, 0, 0, ART_W * this.artScale, ART_H * this.artScale);
 
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";

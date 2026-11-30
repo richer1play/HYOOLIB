@@ -1,6 +1,8 @@
 // 열람실 안의 한 사람 (나 또는, 3단계부터는 다른 사람).
 
-import { minimi, type Variant, type Frame } from "../art/minimi";
+import type { Variant } from "../art/minimi";
+import { hdMinimi, FOOT_X, FOOT_Y, type HdFrame as Frame } from "../art/hd/chars";
+import { A } from "../art/hd/px";
 import type { Emote, Status } from "../art/icons";
 import { findPath, type Point } from "./path";
 import { seatApproach, seatSpritePos, SPAWN, type Seat, type Spot } from "./world";
@@ -67,7 +69,7 @@ export class Avatar {
   /** 화면에서 이 사람을 눌렀는지 (방 좌표) */
   contains(x: number, y: number): boolean {
     const head = this.headTop();
-    const h = this.seat ? 15 : 20;
+    const h = this.seat ? 15 : 21;
     return x >= head.x - 7 && x <= head.x + 7 && y >= head.y && y <= head.y + h;
   }
 
@@ -146,11 +148,12 @@ export class Avatar {
   }
 
   /** 지금 그릴 그림과 왼쪽 위 좌표 (서 있을 때. 앉은 모습은 scene 이 책상과 함께 그림) */
+  /** 서 있을 때 그릴 HD 그림과 왼쪽 위 좌표 (HD 그림 좌표) */
   standingSprite(): { img: HTMLCanvasElement; x: number; y: number } {
     const frame: Frame = this.moving ? WALK_CYCLE[Math.floor(this.walkT * 13) % 4] : 0;
     const pose = this.facing === "left" || this.facing === "right" ? "side" : this.facing;
-    const img = minimi(this.variant, pose, this.facing === "left", frame);
-    return { img, x: Math.round(this.x - 8), y: Math.round(this.y - 20) };
+    const img = hdMinimi(this.variant, pose, this.facing === "left", frame);
+    return { img, x: A(this.x) - FOOT_X, y: A(this.y) - FOOT_Y };
   }
 
   /** 머리 꼭대기 (말풍선 위치 계산용) */
@@ -159,6 +162,6 @@ export class Avatar {
       const p = seatSpritePos(this.seat);
       return { x: p.x + 8, y: p.y };
     }
-    return { x: Math.round(this.x), y: Math.round(this.y - 20) };
+    return { x: Math.round(this.x), y: Math.round(this.y - 21) };
   }
 }

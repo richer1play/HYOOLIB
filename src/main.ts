@@ -5,7 +5,7 @@ import "./ui/style.css";
 import {
   lookToVariant, minimi, STYLES, HAIR_COLORS, CLOTH_COLORS, type Look,
 } from "./art/minimi";
-import { icon, type Status } from "./art/icons";
+import { icon, uiIcon } from "./art/icons";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
@@ -15,11 +15,15 @@ import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
 import { LofiPlayer } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
-import type { EmoteId, PeerState, ServerMsg, StatusId } from "./shared/protocol";
+import { MAX_ROOMS, STATUSES, type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId } from "./shared/protocol";
 import { randomNickname } from "./state/names";
 import { loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, type Profile } from "./state/store";
 import { FocusTimer, mmss, DURATION, type TimerMode } from "./state/timer";
-import { chime, unlockAudio } from "./state/chime";
+import { chime, shutter, unlockAudio } from "./state/chime";
+import { togetherActive, poemOfDay, togetherHoursText } from "./state/together";
+import { Ritual } from "./ui/ritual";
+import { makePhoto, photoCaption, photoFileName } from "./ui/photo";
+import { DONATE_URL } from "./config";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -68,6 +72,32 @@ renderCard();
 // 캔버스에 쓰는 글꼴은 미리 불러 둔다
 void document.fonts.load("12px Galmuri11", "가");
 
+/** 안내 데스크: 사람이 있는 열람실과 오늘의 숫자. 서버가 없으면(개발 서버) null */
+async function fetchLobby(): Promise<LobbySnapshot | null> {
+  try {
+    const r = await fetch("/api/rooms", { cache: "no-store" });
+    if (!r.ok || !r.headers.get("content-type")?.includes("json")) return null;
+    return (await r.json()) as LobbySnapshot;
+  } catch {
+    return null;
+  }
+}
+
+// 입장 화면: 지금 머무는 사람과 오늘의 발걸음 (산사의 "지금 N명" 처럼 혼자가 아니라는 신호)
+void fetchLobby().then((s) => {
+  if (!s) return;
+  const now = s.rooms.reduce((a, r) => a + r.count, 0);
+  const parts = [];
+  if (now > 0) parts.push(`지금 ${now}명이 머물고 있어요`);
+  if (s.today.visits > 0) parts.push(`오늘 발걸음 ${s.today.visits.toLocaleString("ko-KR")}`);
+  if (!parts.length) return;
+  const live = $("#live");
+  live.textContent = parts.join(" · ");
+  live.hidden = false;
+});
+$("#together-hours").textContent = `함께 읽는 시간: 매일 ${togetherHoursText()}`;
+$("#entry-donate").addEventListener("click", () => openDonate());
+
 $("#enter").addEventListener("click", () => {
   unlockAudio();
   saveProfile(profile);
@@ -76,6 +106,7 @@ $("#enter").addEventListener("click", () => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   setTimeout(() => {
     entry.classList.add("leaving");
+    toast("열람실 불을 켜는 중…", 0);
     startRoom();
     setTimeout(() => entry.setAttribute("hidden", ""), reduce ? 0 : 500);
   }, reduce ? 0 : 450);
@@ -119,6 +150,13 @@ let readBook: (id: string) => void = (id) => void reader.open(id);
 /** 이름표와 행동 시트를 띄운 다른 사람 */
 let selectedPeer: Avatar | null = null;
 
+const STATUS_LABEL: Record<StatusId, string> = {
+  reading: "읽기",
+  studying: "공부",
+  music: "음악",
+  tea: "차 한 잔",
+};
+
 const STATUS_TEXT: Record<StatusId, string> = {
   reading: "책 읽는 중",
   studying: "공부하는 중",
@@ -138,12 +176,15 @@ function startRoom() {
   const view = new View($<HTMLCanvasElement>("#stage"));
   view.snap({ x: me.x, y: me.y });
   let lastEmoteAt = 0;
+  let welcomed = false; // 한 번이라도 들어왔으면 다음 인사는 "다시 연결" (오늘 발걸음에 안 셈)
+  let greet = true; // 다음에 들어오면 "제N열람실에 들어왔어요" 알림
 
   // ── 서버 연결 ──
   const net = new Net(() => ({
     t: "hello",
     name: profile.nickname,
     look: [profile.look.style, profile.look.hair, profile.look.cloth],
+    ...(welcomed ? { re: true as const } : {}),
   }));
 
   const addPeer = (p: PeerState) => {
@@ -173,14 +214,23 @@ function startRoom() {
 
   net.onState = (s) => {
     if (s !== "online") [...peers.keys()].forEach(dropPeer);
+    if (s === "offline" && greet) {
+      greet = false;
+      toast("혼자 보는 열람실이에요. 연결되면 다른 분들이 보여요.");
+    }
     updatePresence();
   };
 
   net.onMessage = (m: ServerMsg) => {
     switch (m.t) {
       case "welcome":
+        welcomed = true;
         [...peers.keys()].forEach(dropPeer);
         m.peers.forEach(addPeer);
+        if (greet) {
+          greet = false;
+          toast(m.peers.length ? `제${m.room}열람실 · 지금 ${m.peers.length + 1}명이 함께 있어요` : `제${m.room}열람실에 들어왔어요`);
+        }
         // 다시 연결됐을 때: 내 자리·상태·위치를 다시 알린다
         if (me.seatClaim) net.send({ t: "sit", seat: me.seatClaim });
         if (me.seat && me.status) sendStatus();
@@ -217,6 +267,7 @@ function startRoom() {
         if (m.k === "wave") {
           from.showEmote("wave");
           if (m.to === net.myId) toast(`${from.name}님이 손을 흔들어요.`);
+          else if (!m.to) toast(`${from.name}님이 모두에게 손을 흔들어요.`);
         } else {
           const target = m.to === net.myId ? me : m.to ? peers.get(m.to) : undefined;
           target?.showEmote("tea", 3500);
@@ -280,6 +331,149 @@ function startRoom() {
       closeSheet();
     });
   };
+
+  // ── 열람실 고르기 (산사의 법당 목록처럼, 실제 인원과 함께) ──
+  const moveRoom = (n: number) => {
+    closeSheet();
+    if (me.seat) me.stand();
+    else if (me.seatClaim) me.cancelSit();
+    me.placeAt(SPAWN.x, SPAWN.y);
+    view.snap({ x: me.x, y: me.y });
+    syncDock(me);
+    greet = true;
+    toast(`제${n}열람실로 가는 중…`, 0);
+    net.connect(n);
+  };
+  const openRooms = async () => {
+    openSheet("rooms", "열람실", `<p class="soon" id="rooms-today">열람실을 둘러보는 중…</p><ul class="shelf-list" id="room-list"></ul>`);
+    const snap = await fetchLobby();
+    if (sheetKind !== "rooms") return;
+    if (!snap) {
+      $("#rooms-today").textContent =
+        net.state === "online" ? "목록을 불러오지 못했어요. 잠시 뒤 다시 눌러 보세요." : "지금은 혼자 보는 중이라 다른 열람실을 볼 수 없어요.";
+      return;
+    }
+    const f = (n: number) => n.toLocaleString("ko-KR");
+    $("#rooms-today").textContent = `오늘 발걸음 ${f(snap.today.visits)} · 함께 넘긴 책장 ${f(snap.today.flips)}장`;
+    const counts = new Map(snap.rooms.map((r) => [r.n, r.count]));
+    if (net.state === "online") counts.set(net.room, peers.size + 1);
+    let empty = 1;
+    while (counts.has(empty)) empty++;
+    if (empty <= MAX_ROOMS) counts.set(empty, 0);
+    const list = $("#room-list");
+    for (const [n, count] of [...counts].sort((a, b) => a[0] - b[0])) {
+      const here = n === net.room && net.state === "online";
+      const full = count >= snap.capacity;
+      const btn = el("button");
+      btn.type = "button";
+      btn.disabled = here || full;
+      btn.append(
+        el("span", "", `제${n}열람실`),
+        el("span", "meta", here ? `지금 여기 · ${count}명` : full ? "자리 없음" : count ? `${count}/${snap.capacity}명` : "비어 있어요"),
+      );
+      btn.addEventListener("click", () => moveRoom(n));
+      const li = el("li");
+      li.append(btn);
+      list.append(li);
+    }
+    (list.querySelector("button:not(:disabled)") as HTMLElement | null)?.focus();
+  };
+  $("#room-name").addEventListener("click", () => void openRooms());
+
+  // ── 사진 남기기 ──
+  let photoUrl = "";
+  const takePhoto = async () => {
+    unlockAudio();
+    shutter();
+    const flash = $("#flash");
+    flash.classList.remove("on");
+    void flash.offsetWidth;
+    flash.classList.add("on");
+    let blob: Blob;
+    try {
+      blob = await makePhoto(scene.canvas, photoCaption(net.room));
+    } catch {
+      toast("사진을 만들지 못했어요.");
+      return;
+    }
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(blob);
+    const file = new File([blob], photoFileName(), { type: "image/png" });
+    openSheet(
+      "photo",
+      "사진 남기기",
+      `<img class="photo-preview" id="ph-img" alt="방금 찍은 열람실 사진" />
+       <div class="row">
+         <button type="button" class="primary" id="ph-share" hidden>공유하기</button>
+         <a class="primary" id="ph-save">저장하기</a>
+       </div>
+       <p class="soon">이름표는 빼고 찍혀요.</p>`,
+    );
+    $<HTMLImageElement>("#ph-img").src = photoUrl;
+    const save = $<HTMLAnchorElement>("#ph-save");
+    save.href = photoUrl;
+    save.download = file.name;
+    const share = $("#ph-share");
+    if (navigator.canShare?.({ files: [file] })) {
+      share.hidden = false;
+      share.addEventListener("click", () => {
+        navigator.share({ files: [file], title: "휴앤서관", text: `휴앤서관에서 잠깐 쉬었다 가요 ${location.origin}` }).catch(() => {});
+      });
+      share.focus();
+    } else save.focus();
+  };
+  $("#photo-btn").addEventListener("click", () => void takePhoto());
+
+  // ── 책장 넘기기 (백여덟 장) ──
+  const ritual = new Ritual();
+  const flushFlips = () => {
+    if (net.state !== "online") return; // 연결되면 그때 보냄
+    let n = ritual.takePending();
+    while (n > 0) {
+      const k = Math.min(30, n);
+      net.send({ t: "flip", n: k });
+      n -= k;
+    }
+  };
+  setInterval(flushFlips, 5000);
+  addEventListener("pagehide", flushFlips);
+  ritual.onClose = () => {
+    flushFlips();
+    $("#flip-btn").focus();
+  };
+  $("#flip-btn").addEventListener("click", () => {
+    ritual.open();
+    void fetchLobby().then((snap) => snap && ritual.setShared(snap.today.flips));
+  });
+
+  // ── 인사 (모두에게 손 흔들기) ──
+  $("#wave-btn").addEventListener("click", () => {
+    if (emote("wave", null)) toast("모두에게 손을 흔들었어요.");
+  });
+
+  // ── 함께 읽는 시간 (산사의 공동 예불처럼 하루 두 번) ──
+  let togetherOn = false;
+  const syncTogether = () => {
+    const on = togetherActive();
+    if (on !== togetherOn) {
+      togetherOn = on;
+      $("#together").hidden = !on;
+      if (on) {
+        chime();
+        toast("함께 읽는 시간이에요. 오늘의 시를 같이 읽어요.");
+      }
+    }
+    if (!on) return;
+    const poem = poemOfDay();
+    const n = [me, ...peers.values()].filter((a) => a.seat && a.status === "reading" && a.book === poem.id).length;
+    $("#together-text").textContent = `함께 읽는 시간 · ${poem.author} 「${poem.title}」${n ? ` · ${n}명 읽는 중` : ""}`;
+  };
+  $("#together-read").addEventListener("click", () => {
+    readBook(poemOfDay().id);
+    if (!me.seat) toast("자리에 앉아서 읽으면 다른 분들께도 함께 읽는 게 보여요.");
+  });
+  setInterval(syncTogether, 1000);
+  syncTogether();
 
   me.onArrive = (a) => {
     if (a.kind === "sit") {
@@ -348,18 +542,34 @@ function startRoom() {
     void reader.open(id);
   };
 
-  // ── 상태 버튼 ──
-  document.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((btn) => {
-    const s = btn.dataset.status as Status;
-    btn.querySelector("img")!.src = icon(s).toDataURL();
-    btn.addEventListener("click", () => {
-      me.status = s;
-      if (s !== "reading") me.book = null;
-      sendStatus();
-      syncDock(me);
-      if (s === "reading") openShelf(true);
+  // ── 지금 하는 일 고르기 ──
+  const openStatus = () => {
+    openSheet(
+      "status",
+      "지금 하는 일",
+      `<div class="statuses" role="group" aria-label="지금 하는 일">${STATUSES.map(
+        (s) => `<button type="button" data-status="${s}" aria-pressed="${me.status === s}"><img alt="" />${STATUS_LABEL[s]}</button>`,
+      ).join("")}</div>
+       <p class="soon">고른 것은 머리 위 말풍선으로 다른 분들께 보여요.</p>`,
+    );
+    $("#sheet-body").querySelectorAll<HTMLButtonElement>("[data-status]").forEach((btn) => {
+      const s = btn.dataset.status as StatusId;
+      btn.querySelector("img")!.src = icon(s).toDataURL();
+      btn.addEventListener("click", () => {
+        me.status = s;
+        if (s !== "reading") me.book = null;
+        sendStatus();
+        syncDock(me);
+        if (s === "reading") openShelf(true);
+        else closeSheet();
+      });
     });
-  });
+    ($("#sheet-body").querySelector('[aria-pressed="true"]') as HTMLElement | null)?.focus();
+  };
+  $("#status-chip").addEventListener("click", openStatus);
+  $<HTMLImageElement>("#wave-btn img").src = icon("wave").toDataURL();
+  $<HTMLImageElement>("#flip-btn img").src = uiIcon("flip").toDataURL();
+  $<HTMLImageElement>("#photo-btn img").src = uiIcon("photo").toDataURL();
   $("#stand-up").addEventListener("click", () => {
     me.stand();
     net.send({ t: "stand" });
@@ -419,17 +629,22 @@ function startRoom() {
   };
   requestAnimationFrame(frame);
   // 테스트·디버깅용 손잡이
-  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer, music };
+  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer, music, ritual };
 }
 
 function syncDock(me: Avatar) {
   const seated = !!me.seat;
   $("#hint").hidden = seated;
-  $("#status-bar").hidden = !seated;
+  $("#status-chip").hidden = !seated;
+  $("#stand-up").hidden = !seated;
   $("#hint").textContent = me.moving ? "걸어가는 중…" : "빈 의자를 누르면 앉아요";
-  document.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) =>
-    b.setAttribute("aria-pressed", String(b.dataset.status === me.status)),
-  );
+  if (seated) {
+    const s = me.status ?? "reading";
+    const chip = $("#status-chip");
+    chip.querySelector("img")!.src = icon(s).toDataURL();
+    chip.querySelector("span")!.textContent = `${STATUS_LABEL[s]} ▾`;
+    chip.setAttribute("aria-label", `지금 하는 일: ${STATUS_LABEL[s]}. 바꾸기`);
+  }
 }
 
 let lastHud = "";
@@ -454,12 +669,13 @@ function todayText() {
 // ── 토스트 ──────────────────────────────────────────
 
 let toastTimer = 0;
-function toast(msg: string) {
+/** ms = 0 이면 다음 알림이 올 때까지 남겨 둔다 */
+function toast(msg: string, ms = 2600) {
   const el = $("#toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove("show"), 2600);
+  if (ms > 0) toastTimer = window.setTimeout(() => el.classList.remove("show"), ms);
 }
 
 // ── 시트 ────────────────────────────────────────────
@@ -509,7 +725,32 @@ function openSpot(spot: Spot, scene: Scene) {
     case "window":
       toast(describeSky(scene.sky));
       break;
+    case "donate":
+      openDonate();
+      break;
   }
+}
+
+// ── 책 한 권 기증 (산사의 쌀 공양처럼, 도서관다운 후원) ──
+
+function openDonate() {
+  openSheet("donate", "책 한 권 기증", "");
+  const body = $("#sheet-body");
+  body.append(el("p", "", "휴앤서관은 광고도 가입도 없이 누구에게나 열려 있어요."));
+  body.append(
+    el("p", "", "여기서 보낸 시간이 좋았다면, 책 한 권 값을 기증함에 넣어 주세요. 기증은 열람실 서버를 켜 두고 서가에 새 작품을 꽂는 데 써요."),
+  );
+  if (DONATE_URL) {
+    const a = el("a", "primary", "책 한 권 기증하기");
+    a.href = DONATE_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+    body.append(a);
+    a.focus();
+  } else {
+    body.append(el("p", "soon", "기증함은 곧 열려요."));
+  }
+  body.append(el("p", "soon", "기증하지 않아도 모든 걸 똑같이 쓸 수 있어요."));
 }
 
 // ── 서가 ────────────────────────────────────────────

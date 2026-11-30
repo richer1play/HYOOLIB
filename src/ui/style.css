@@ -47,6 +47,7 @@ button {
 .frame,
 .chip,
 #dock,
+#together,
 #sheet,
 .card,
 .primary,
@@ -80,7 +81,14 @@ button {
 
 .place { display: flex; align-items: baseline; gap: 10px; }
 .logo { color: var(--lamp); }
-.room { color: var(--moon); }
+.room {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--moon);
+}
+.room::after { content: " ▾"; }
+.room:hover { color: var(--paper); }
 
 .chips { display: flex; gap: 6px; }
 /* 좁은 화면에서는 "오늘 N분" 을 타이머 시트 안에서만 보여 준다 */
@@ -135,6 +143,37 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 }
 #toast.show { opacity: 1; }
 
+/* 함께 읽는 시간 띠 */
+#together {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  background: var(--sky);
+  padding: 4px 4px 4px 12px;
+}
+#together-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lamp); }
+#together-read { flex: none; background: var(--lamp); color: var(--deep); }
+#together-read:hover { background: #ffe6b0; }
+
+/* 사진 찍을 때 번쩍 */
+#flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+#flash.on { animation: flash 0.35s ease-out; }
+@keyframes flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+
 /* ── 하단 독 ─────────────────────────── */
 
 #dock {
@@ -147,14 +186,36 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   padding: 8px;
 }
 
-#hint { margin: 0; color: var(--moon); }
+#dock { gap: 6px; }
+#hint { margin: 0; flex: 1; text-align: center; color: var(--moon); }
 
-#status-bar {
+.dock-actions { display: flex; gap: 2px; }
+.dock-btn {
   display: flex;
-  align-items: stretch;
-  gap: 6px;
-  width: 100%;
-  max-width: 560px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 6px 6px 4px;
+  min-width: 48px;
+  min-height: 48px;
+  color: var(--moon);
+  white-space: nowrap;
+}
+.dock-btn:hover { background: var(--sky-2); color: var(--paper); }
+.dock-btn img {
+  width: 27px;
+  height: 21px;
+  image-rendering: pixelated;
+}
+.status-chip { flex: 1; max-width: 120px; color: var(--paper); background: var(--shade); }
+.status-chip:hover { background: #4d8f62; }
+#stand-up { align-self: center; }
+@media (max-width: 400px) {
+  #dock { gap: 2px; padding: 6px 4px; }
+  .dock-btn { padding: 6px 3px 4px; min-width: 44px; }
+  #stand-up { padding: 6px 8px; }
 }
 
 .statuses { display: flex; gap: 4px; flex: 1; }
@@ -223,6 +284,17 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 }
 
 .tagline { margin: 6px 0 20px; color: var(--moon); }
+.live { margin: -12px 0 16px; color: var(--lamp); }
+.link {
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  color: var(--moon);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover { color: var(--lamp); }
 
 /* 열람증: 종이 카드에 나무 띠 */
 .card {
@@ -310,6 +382,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   padding: 12px;
 }
 .primary:hover { background: #ffe6b0; }
+a.primary { display: block; text-align: center; text-decoration: none; }
 
 .fine { margin: 12px 0 0; color: var(--moon); font-size: 12px; }
 
@@ -377,6 +450,9 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 .check { display: flex; align-items: center; gap: 8px; color: var(--moon); }
 .check input { accent-color: var(--lamp); width: 18px; height: 18px; }
 
+/* 사진 시트 */
+.photo-preview { width: 100%; image-rendering: pixelated; display: block; }
+
 /* 사람 시트 */
 .person-status { color: var(--moon); }
 
@@ -407,8 +483,48 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   text-align: left;
 }
 .shelf-list button:hover { background: var(--sky-2); }
+.shelf-list button:disabled { cursor: default; color: var(--moon); }
+.shelf-list button:disabled:hover { background: transparent; }
 .shelf-list .meta { color: var(--moon); white-space: nowrap; }
 .shelf-list .resume { color: var(--lamp); margin-left: 6px; }
+
+/* ── 책장 넘기기 ─────────────────────── */
+
+#ritual {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 16px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 217, 140, 0.14) 0, rgba(255, 217, 140, 0.05) 200px, transparent 360px),
+    rgba(14, 18, 36, 0.96);
+}
+.ritual-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  max-width: 640px;
+}
+.ritual-inner h2 { margin: 0; font-weight: normal; font-size: 24px; color: var(--lamp); }
+.ritual-inner p { margin: 0; }
+#ritual-book-btn {
+  border: 0;
+  background: transparent;
+  padding: 8px;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#ritual-book { display: block; image-rendering: pixelated; }
+.ritual-count { font-size: 24px; font-variant-numeric: tabular-nums; }
+#ritual-done { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ritual-head { color: var(--lamp); }
+.ritual-line { font-size: 24px; line-height: 1.4; word-break: keep-all; }
 
 /* ── 읽기 화면 ───────────────────────── */
 
@@ -482,5 +598,6 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 
 @media (prefers-reduced-motion: reduce) {
   #entry, #toast { transition: none; }
+  #flash.on { animation: none; }
   .stamped #stamp { animation: none; opacity: 0.9; }
 }

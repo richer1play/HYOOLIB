@@ -23,7 +23,7 @@
       <header id="hud" hidden>
         <div class="place">
           <span class="logo">휴앤서관</span>
-          <span class="room" id="room-name">제1열람실</span>
+          <button type="button" class="room" id="room-name" aria-haspopup="dialog" aria-label="열람실 고르기">제1열람실</button>
         </div>
         <div class="chips">
           <span id="people" class="chip quiet" role="status">연결 중</span>
@@ -36,19 +36,22 @@
       <main id="stage-wrap">
         <canvas id="stage" aria-label="휴앤서관 열람실. 바닥을 누르면 걸어가고, 빈 의자를 누르면 앉아요. 다른 사람을 누르면 손을 흔들거나 차를 건넬 수 있어요."></canvas>
         <div id="toast" role="status" aria-live="polite"></div>
+        <div id="together" hidden>
+          <span id="together-text"></span>
+          <button type="button" id="together-read" class="chip">함께 읽기</button>
+        </div>
+        <div id="flash" aria-hidden="true"></div>
       </main>
 
       <footer id="dock" hidden>
         <p id="hint">빈 의자를 누르면 앉아요</p>
-        <div id="status-bar" hidden>
-          <div class="statuses" role="group" aria-label="지금 하는 일">
-            <button type="button" data-status="reading"><img alt="" />읽기</button>
-            <button type="button" data-status="studying"><img alt="" />공부</button>
-            <button type="button" data-status="music"><img alt="" />음악</button>
-            <button type="button" data-status="tea"><img alt="" />차 한 잔</button>
-          </div>
-          <button type="button" id="stand-up" class="ghost">일어나기</button>
+        <button type="button" id="status-chip" class="dock-btn status-chip" aria-haspopup="dialog" hidden><img alt="" /><span></span></button>
+        <div class="dock-actions" role="group" aria-label="할 수 있는 것">
+          <button type="button" id="wave-btn" class="dock-btn"><img alt="" /><span>인사</span></button>
+          <button type="button" id="flip-btn" class="dock-btn" aria-haspopup="dialog"><img alt="" /><span>책장 넘기기</span></button>
+          <button type="button" id="photo-btn" class="dock-btn"><img alt="" /><span>사진</span></button>
         </div>
+        <button type="button" id="stand-up" class="ghost" hidden>일어나기</button>
       </footer>
 
       <!-- 입장: 열람증 -->
@@ -56,6 +59,7 @@
         <div class="entry-inner">
           <h1 id="entry-title">휴앤서관</h1>
           <p class="tagline">잠깐 쉬었다 가는 온라인 도서관</p>
+          <p id="live" class="live" hidden></p>
 
           <div class="card">
             <div class="card-head">열람증</div>
@@ -94,6 +98,8 @@
 
           <button type="button" id="enter" class="primary">열람실 들어가기</button>
           <p class="fine">로그인 없이 바로 들어가요. 이름과 모습은 이 브라우저에만 저장돼요.</p>
+          <p class="fine" id="together-hours"></p>
+          <button type="button" id="entry-donate" class="link">책 한 권 기증하기</button>
         </div>
       </section>
 
@@ -116,7 +122,28 @@
         </div>
       </section>
 
-      <!-- 아래에서 올라오는 시트 (타이머, 서가, 신간, 음악, 책 제목) -->
+      <!-- 책장 넘기기 (백여덟 장) -->
+      <section id="ritual" role="dialog" aria-modal="true" aria-labelledby="ritual-title" hidden>
+        <div class="ritual-inner">
+          <h2 id="ritual-title">책장 넘기기</h2>
+          <p class="soon">한 장씩 천천히, 백여덟 장. 책을 누르거나 옆으로 쓸어 넘겨요.</p>
+          <button type="button" id="ritual-book-btn" aria-label="한 장 넘기기" aria-describedby="ritual-count">
+            <canvas id="ritual-book"></canvas>
+          </button>
+          <p id="ritual-count" class="ritual-count" aria-live="polite">0 / 108</p>
+          <div id="ritual-done" hidden>
+            <p class="ritual-head">백여덟 장을 다 넘겼어요</p>
+            <p id="ritual-line" class="ritual-line"></p>
+            <p id="ritual-from" class="soon"></p>
+            <button type="button" id="ritual-again" class="ghost">처음부터 한 번 더</button>
+          </div>
+          <p id="ritual-rounds" class="soon"></p>
+          <p id="ritual-total" class="soon"></p>
+          <button type="button" id="ritual-close" class="ghost">열람실로</button>
+        </div>
+      </section>
+
+      <!-- 아래에서 올라오는 시트 (타이머, 서가, 신간, 음악, 책 제목, 열람실, 사진, 기증) -->
       <div id="sheet-backdrop" hidden></div>
       <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
         <h2 id="sheet-title"></h2>

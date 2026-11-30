@@ -24,16 +24,19 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
   protocol.ts           메시지 형식, 정원(16), 입력 검사
   catalog.json / .ts    서가 작품 목록 (저작권 만료 작품만, 서버는 이 id 만 "읽는 중"으로 전달)
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
-src/art/                픽셀 그림 (pixel, palette, minimi, icons, room)
+src/config.ts           운영 설정 (기증 링크 DONATE_URL)
+src/art/hd/             지금 쓰는 HD 그림 480x288 (px 붓, chars 미니미, room 방·조명 지도, book 책장 넘기기 책)
+src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, icons, room) — 입장 초상·아이콘에 사용
   sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)
   xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌, path 길찾기, avatar 한 사람, scene 그리기, view 카메라)
-src/state/              브라우저 저장, 집중 타이머, 종소리, 계절(season.ts)
+src/state/              브라우저 저장, 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts)
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
-src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts)
+src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 책장 넘기기(ritual.ts), 사진(photo.ts)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
 worker/index.ts         Cloudflare Worker: /ws 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
+worker/lobby.ts         안내 데스크 Durable Object 하나: 열람실별 인원·오늘 발걸음·함께 넘긴 책장 → GET /api/rooms
 scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
 ```
@@ -45,8 +48,8 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대
-- `npm run shot:multi` — 실시간: 브라우저 2개 + 정원 초과(17번째 → 다음 열람실)
+- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 책장 넘기기 → 사진 → 기증함 → 열람실 목록 → 함께 읽는 시간
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·책장 수) + 정원 초과(17번째 → 다음 열람실) + 열람실 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
@@ -69,6 +72,6 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
 - 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다.
 - 앱 글꼴은 갈무리11 하나만 내려받는다. 큰 글자는 12px 의 정수배(24, 36, 48px). 예외: 읽기 화면 본문은 기기에 있는 명조체(내려받지 않음).
-- 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`.
+- 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간).
 - 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.
 - 사용자와는 한국어로 소통한다.

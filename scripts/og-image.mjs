@@ -15,7 +15,7 @@ const server = await createServer({ server: { port: 5194, strictPort: true }, lo
 await server.listen();
 const browser = await pw.chromium.launch();
 const page = await browser.newPage();
-await page.goto("http://localhost:5194/preview.html");
+await page.goto("http://localhost:5194/preview.html?season=none&weather=clear&hour=21");
 await page.waitForFunction(() => window.__ready === true);
 const dataUrl = await page.evaluate(async () => {
   await document.fonts.load("36px Galmuri11", "휴앤서관");
@@ -27,7 +27,7 @@ const dataUrl = await page.evaluate(async () => {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#141a30";
   ctx.fillRect(0, 0, 1200, 630);
-  ctx.drawImage(art, 120, 630 - 576, 960, 576);
+  ctx.drawImage(art, 120, 630 - 576, 960, 576); // HD 480x288 의 정확히 2배
   ctx.textBaseline = "top";
   ctx.font = "36px Galmuri11";
   ctx.fillStyle = "#ffd98c";

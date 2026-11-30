@@ -12,7 +12,7 @@ import { sym, sprite, bake, type Palette, type Sprite } from "./pixel";
 import { C } from "./palette";
 
 export type HairStyle = "bob" | "buns" | "beanie";
-export type Pose = "front" | "back" | "sit" | "sitBack";
+export type Pose = "front" | "back" | "side" | "sit" | "sitBack";
 
 // ── 머리 윗부분 (0~7줄) ─────────────────────────────
 
@@ -91,30 +91,60 @@ const CHIN_BACK: Record<HairStyle, string[]> = {
   beanie: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
 };
 
-const BODY = [
+const TORSO = [
   sym("..oCcccc"),
   sym("..osCccc"), // 손
-  sym("...opppp"),
-  sym("...offo."),
 ];
 
-const BODY_BACK = [
-  sym("..oCcccc"),
-  sym("..osCccc"),
-  sym("...opppp"),
-  sym("...offo."),
+/** 다리 2줄 × 걸음 프레임 3개 (0 = 서 있기, 1·2 = 한 발씩 들기) */
+const LEGS_FRONT: string[][] = [
+  [sym("...opppp"), sym("...offo.")],
+  ["...opppppoffo...", "...offo........."],
+  ["...offopppppo...", ".........offo..."],
 ];
 
 // 앉은 모습: 책상이 허리 아래를 가리므로 16줄까지만
 const BODY_SIT = [sym("..oCcccc")];
 
-function build(style: HairStyle, pose: Pose): Sprite {
-  const name = `${style}-${pose}`;
+// ── 옆모습 (오른쪽을 봄, 왼쪽은 좌우 반전) ─────────────
+
+const SIDE_FACE = [
+  "ohhhhhhhh" + "shhsss" + "o",
+  "ohhhhhhh" + "sssssss" + "o",
+  "ohhhhhhh" + "ssss" + "we" + "s" + "o",
+  "ohhhhhhh" + "ssss" + "ee" + "s" + "o",
+  "ohhhhhhh" + "sssbssm" + "o",
+];
+
+const SIDE_CHIN: Record<HairStyle, string[]> = {
+  bob: ["ohhhhhhh" + "ssssss" + "o.", ".ohhHHHH" + "oooooo" + ".."],
+  buns: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
+  beanie: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
+};
+
+const SIDE_TORSO = [
+  "....occcckko....",
+  "....oCcccccco...",
+  "....oCccscco....",
+];
+
+const LEGS_SIDE: string[][] = [
+  ["....opppppo.....", "....offoffo....."],
+  ["...oppo.oppo....", "..offo...offo..."],
+  ["....opppppo.....", "....offoffo....."],
+];
+
+export type Frame = 0 | 1 | 2;
+
+function build(style: HairStyle, pose: Pose, frame: Frame): Sprite {
+  const name = `${style}-${pose}-${frame}`;
   switch (pose) {
     case "front":
-      return sprite(name, [...TOP[style], ...FACE, ...CHIN_FRONT[style], ...BODY]);
+      return sprite(name, [...TOP[style], ...FACE, ...CHIN_FRONT[style], ...TORSO, ...LEGS_FRONT[frame]]);
     case "back":
-      return sprite(name, [...TOP[style], ...BACK_HEAD, ...CHIN_BACK[style], ...BODY_BACK]);
+      return sprite(name, [...TOP[style], ...BACK_HEAD, ...CHIN_BACK[style], ...TORSO, ...LEGS_FRONT[frame]]);
+    case "side":
+      return sprite(name, [...TOP[style], ...SIDE_FACE, ...SIDE_CHIN[style], ...SIDE_TORSO, ...LEGS_SIDE[frame]]);
     case "sit":
       return sprite(name, [...TOP[style], ...FACE_DOWN, ...CHIN_FRONT[style], ...BODY_SIT]);
     case "sitBack":
@@ -214,18 +244,72 @@ export function paletteOf(v: Variant): Palette {
   };
 }
 
-/** variant + 자세 → 구워진 캔버스 (한 번 구우면 캐시) */
+/** variant + 자세 + 걸음 프레임 → 구워진 캔버스 (한 번 구우면 캐시) */
 const cache = new Map<string, HTMLCanvasElement>();
-export function minimi(v: Variant, pose: Pose, flip = false): HTMLCanvasElement {
-  const key = `${v.id}:${pose}:${flip}`;
+export function minimi(v: Variant, pose: Pose, flip = false, frame: Frame = 0): HTMLCanvasElement {
+  const key = `${v.id}:${pose}:${flip}:${frame}`;
   let c = cache.get(key);
   if (!c) {
-    c = bake(build(v.style, pose), paletteOf(v), flip);
+    c = bake(build(v.style, pose, frame), paletteOf(v), flip);
     cache.set(key, c);
   }
   return c;
 }
 
+const bookCache = new Map<string, HTMLCanvasElement>();
 export function openBook(v: Variant): HTMLCanvasElement {
-  return bake(OPEN_BOOK, paletteOf(v));
+  let c = bookCache.get(v.id);
+  if (!c) {
+    c = bake(OPEN_BOOK, paletteOf(v));
+    bookCache.set(v.id, c);
+  }
+  return c;
+}
+
+// ── 꾸미기: 머리 모양 × 머리색 × 옷색 ────────────────
+
+export const STYLES: { id: HairStyle; label: string }[] = [
+  { id: "bob", label: "단발" },
+  { id: "buns", label: "똥머리" },
+  { id: "beanie", label: "비니" },
+];
+
+export const HAIR_COLORS: { label: string; c: [string, string, string] }[] = [
+  { label: "밤색", c: ["#7a4b33", "#5c3524", "#a06a45"] },
+  { label: "먹색", c: ["#3d3a55", "#2a2840", "#5f5b80"] },
+  { label: "꿀색", c: ["#d9a35b", "#b47f3e", "#f0c27a"] },
+  { label: "라벤더", c: ["#a99bd6", "#8577b8", "#c9bfea"] },
+  { label: "벚꽃", c: ["#e8a3b0", "#c98090", "#f6c6cf"] },
+];
+
+export const CLOTH_COLORS: { label: string; c: [string, string]; hat: [string, string]; book: string }[] = [
+  { label: "크림", c: ["#f1e2c4", "#d6bf98"], hat: ["#b4544a", "#8e3e36"], book: "#b4544a" },
+  { label: "숲", c: ["#6f9c78", "#557d5e"], hat: ["#e0b54a", "#bf9437"], book: "#4a6a9c" },
+  { label: "밤하늘", c: ["#4f5f94", "#3c4975"], hat: ["#e0b54a", "#bf9437"], book: "#5e8c6a" },
+  { label: "딸기우유", c: ["#e7a6a6", "#c98585"], hat: ["#fff4dc", "#e6d6b8"], book: "#d9a94a" },
+  { label: "포도", c: ["#8a5a8c", "#6c446e"], hat: ["#7fae6a", "#5e8c4a"], book: "#e6dcc8" },
+  { label: "겨자", c: ["#d9a94a", "#b88a35"], hat: ["#4f5f94", "#3c4975"], book: "#8a5a8c" },
+];
+
+export interface Look {
+  style: number;
+  hair: number;
+  cloth: number;
+}
+
+export function lookToVariant(l: Look, nickname = ""): Variant {
+  const style = STYLES[l.style % STYLES.length].id;
+  const hair = HAIR_COLORS[l.hair % HAIR_COLORS.length];
+  const cloth = CLOTH_COLORS[l.cloth % CLOTH_COLORS.length];
+  return {
+    id: `look-${l.style}-${l.hair}-${l.cloth}`,
+    style,
+    nickname,
+    hair: hair.c,
+    cloth: cloth.c,
+    collar: l.cloth % CLOTH_COLORS.length === 0 ? "#c9736b" : "#fffaf0",
+    hat: cloth.hat,
+    pompom: "#fff4dc",
+    bookCover: cloth.book,
+  };
 }

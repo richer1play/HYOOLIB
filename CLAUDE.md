@@ -14,24 +14,37 @@
 ## 구조
 
 ```
-src/art/pixel.ts    스프라이트 도구 (글자 격자 → 픽셀, sym() 좌우 대칭)
-src/art/palette.ts  공용 색상표 — 새 색은 여기 먼저 추가
-src/art/minimi.ts   미니미 (16x20, 머리 3종 × 자세 4종, variant 로 색 교체)
-src/art/icons.ts    상태 아이콘 (9x7) + 말풍선
-src/art/room.ts     제1열람실 (320x192), 좌석 16개
-src/preview.ts      픽셀 시안 보드 (index.html)
-scripts/screenshot.mjs  시안을 shots/*.png 로 저장
-docs/               기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
+index.html              앱 (열람증 입장 → 열람실)
+preview.html            픽셀 시안 보드 (개발 서버 전용, 배포 안 함)
+src/main.ts             앱 시작점: 입장, 화면 누르기, 하단 독, 시트, 타이머 연결
+src/art/pixel.ts        스프라이트 도구 (글자 격자 → 픽셀, sym() 좌우 대칭)
+src/art/palette.ts      공용 색상표 — 새 색은 여기 먼저 추가
+src/art/minimi.ts       미니미 (16x20, 머리 3종 × 자세 5종 × 걸음 3프레임, 꾸미기 Look)
+src/art/icons.ts        상태 아이콘 (9x7) + 말풍선
+src/art/room.ts         제1열람실 그림 (320x192), 좌석 16개, 소품 위치
+src/game/world.ts       걸을 수 있는 곳, 좌석·소품 클릭 영역과 다가설 위치
+src/game/path.ts        4px 격자 길찾기
+src/game/avatar.ts      한 사람 (이동, 앉기, 상태, 말풍선)
+src/game/scene.ts       깊이 정렬 그리기
+src/game/view.ts        화면 배율·카메라 (휴대폰은 확대해서 따라감)
+src/state/              자동 별명, 브라우저 저장, 집중 타이머, 종소리
+src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만)
+scripts/screenshot.mjs  시안 보드 → shots/room.png, shots/sheet.png
+scripts/app-shot.mjs    앱 자동 점검 (데스크톱·휴대폰) → shots/app-*.png
+docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
 ```
 
 ## 명령
 
-- `npm run dev` — 개발 서버
+- `npm run dev` — 개발 서버 (앱: `/`, 시안 보드: `/preview.html`)
 - `npm run check` — 타입 검사
-- `npm run shot` — 시안 스크린샷 (shots/room.png, shots/sheet.png)
+- `npm run build` — 배포용 빌드 (`dist/`)
+- `npm run shot` — 시안 스크린샷
+- `npm run shot:app` — 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대까지 자동으로 눌러 보고 스크린샷
 
 ## 작업 규칙
 
 - 그림은 외부 이미지 파일 대신 코드(글자 격자)로 그린다. docs/STYLE.md 를 따른다.
-- 그림을 고친 뒤에는 `npm run shot` 으로 직접 확인하고 나서 완료라고 말한다.
+- 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
+- 앱 글꼴은 갈무리11 하나만 쓴다. 큰 글자는 12px 의 정수배(24, 36, 48px).
 - 사용자와는 한국어로 소통한다.

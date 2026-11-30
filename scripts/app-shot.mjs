@@ -1,0 +1,87 @@
+// 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머를 눌러 보고 화면을 저장한다.
+// 사용: npm run shot:app  → shots/app-*.png
+import { createServer } from "vite";
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+
+const require = createRequire(import.meta.url);
+let pw;
+try {
+  pw = require("playwright");
+} catch {
+  pw = require("/opt/node-tools/node_modules/playwright");
+}
+const { chromium, devices } = pw;
+
+const server = await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
+await server.listen();
+mkdirSync("shots", { recursive: true });
+const browser = await chromium.launch();
+const problems = [];
+
+async function run(name, contextOptions) {
+  const ctx = await browser.newContext(contextOptions);
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
+  page.on("console", (m) => m.type() === "error" && problems.push(`[${name}] ${m.text()}`));
+  await page.goto("http://localhost:5198/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `shots/app-${name}-1-entry.png` });
+
+  await page.click("#enter");
+  await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);
+
+  // 보이는 화면 안의 방 좌표를 눌러 주는 도우미
+  const tapWorld = async (x, y) => {
+    const p = await page.evaluate(([x, y]) => window.__hyu.view.toClient(x, y), [x, y]);
+    await page.mouse.click(p.x, p.y);
+  };
+
+  // 1) 바닥 누르기 → 걸어감
+  await tapWorld(150, 160);
+  await page.waitForTimeout(300);
+  const walking = await page.evaluate(() => window.__hyu.me.moving);
+  await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 8000 });
+
+  // 2) 북쪽 좌석(t1n2) 누르기 → 걸어가서 앉음
+  await tapWorld(36 + 34, 104 - 10);
+  await page.waitForFunction(() => window.__hyu.me.seat?.id === "t1n2", null, { timeout: 10000 });
+  await page.waitForTimeout(400);
+
+  // 3) 상태: 공부
+  await page.click('[data-status="studying"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `shots/app-${name}-2-seated.png` });
+
+  // 4) 타이머 열고 시작
+  await page.click("#timer-chip");
+  await page.click("#t-toggle");
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `shots/app-${name}-3-timer.png` });
+  await page.keyboard.press("Escape");
+
+  // 5) 일어나서 신간 진열대 누르기
+  await page.click("#stand-up");
+  await tapWorld(36, 150);
+  await page.waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 10000 });
+  await page.screenshot({ path: `shots/app-${name}-4-stand.png` });
+
+  const state = await page.evaluate(() => ({
+    scale: window.__hyu.view.scale,
+    timerRunning: window.__hyu.timer.running,
+    sheet: document.getElementById("sheet-title").textContent,
+  }));
+  console.log(name, JSON.stringify({ walking, ...state }));
+  await ctx.close();
+}
+
+await run("desktop", { viewport: { width: 1280, height: 860 } });
+await run("phone", { ...devices["iPhone 13"] });
+
+await browser.close();
+await server.close();
+if (problems.length) {
+  console.error("문제:\n" + problems.join("\n"));
+  process.exit(1);
+}
+console.log("모든 단계 통과");

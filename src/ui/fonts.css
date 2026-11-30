@@ -1,0 +1,9 @@
+/* 앱은 갈무리11 하나만 쓴다 (가벼움 원칙). 큰 글자는 12px 의 정수배로 키워 픽셀을 또렷하게.
+   갈무리: SIL Open Font License 1.1, (c) Lee Minseo — https://github.com/quiple/galmuri */
+@font-face {
+  font-family: Galmuri11;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("galmuri/dist/Galmuri11.woff2") format("woff2");
+}

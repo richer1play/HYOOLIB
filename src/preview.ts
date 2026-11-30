@@ -108,9 +108,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, labels: Label[]) {
 function drawSigns(ctx: CanvasRenderingContext2D) {
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.font = "32px Galmuri7";
-  ctx.fillStyle = "#7a3b30";
-  ctx.fillText("신간", 38 * SCALE, 136 * SCALE);
+
 }
 
 function renderRoom() {
@@ -135,6 +133,7 @@ function renderSheet() {
   const poses: { pose: Pose; label: string }[] = [
     { pose: "front", label: "정면" },
     { pose: "back", label: "뒷모습" },
+    { pose: "side", label: "옆모습" },
     { pose: "sit", label: "앉아서 읽기" },
     { pose: "sitBack", label: "앉은 뒷모습" },
   ];

@@ -1,0 +1,380 @@
+/* 휴서관 화면 UI.
+   패널 = 창밖 밤하늘, 강조 = 스탠드 불빛 하나. 글꼴은 갈무리(픽셀). */
+
+:root {
+  --sky: #1a2342;      /* 패널 바탕 (창문 밤하늘) */
+  --sky-2: #26335c;    /* 눌리는 것 */
+  --deep: #141a30;     /* 방 바깥 */
+  --paper: #f6ecd6;    /* 글자 (종이) */
+  --moon: #aab3cf;     /* 보조 글자 (달빛) */
+  --lamp: #ffd98c;     /* 강조: 켜짐, 집중 중 */
+  --shade: #3f7a52;    /* 고른 상태 (스탠드 초록 갓) */
+  --wood: #4f3020;     /* 테두리 (창틀) */
+  --wood-2: #8a5a3a;
+
+  --u: 12px;           /* 갈무리11 이 또렷한 기본 크기 */
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--deep);
+  color: var(--paper);
+  font-family: Galmuri11, sans-serif;
+  font-size: var(--u);
+  line-height: 1.6;
+  -webkit-font-smoothing: none;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+[hidden] { display: none !important; }
+
+/* 픽셀 모서리: 네 귀퉁이를 2px 깎은 창틀 */
+.frame,
+.chip,
+#dock,
+#sheet,
+.card,
+.primary,
+#toast {
+  clip-path: polygon(
+    0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0,
+    calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+    4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px)
+  );
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ── 상단 ───────────────────────────── */
+
+#hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+.place { display: flex; align-items: baseline; gap: 10px; }
+.logo { color: var(--lamp); }
+.room { color: var(--moon); }
+
+.chips { display: flex; gap: 6px; }
+
+.chip {
+  border: 0;
+  background: var(--sky);
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip.quiet { color: var(--moon); }
+button.chip:hover { background: var(--sky-2); }
+button.chip.running { color: var(--deep); background: var(--lamp); }
+
+/* ── 방 ─────────────────────────────── */
+
+#stage-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  background: var(--sky);
+  padding: 6px 14px;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#toast.show { opacity: 1; }
+
+/* ── 하단 독 ─────────────────────────── */
+
+#dock {
+  margin: 0 12px 12px;
+  background: var(--sky);
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+#hint { margin: 0; color: var(--moon); }
+
+#status-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.statuses { display: flex; gap: 4px; flex: 1; }
+
+.statuses button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 6px 2px 4px;
+  min-height: 48px;
+  color: var(--moon);
+}
+.statuses button:hover { background: var(--sky-2); color: var(--paper); }
+.statuses button[aria-pressed="true"] { background: var(--shade); color: var(--paper); }
+.statuses img {
+  width: 27px;
+  height: 21px;
+  image-rendering: pixelated;
+}
+
+.ghost {
+  border: 2px solid var(--sky-2);
+  background: transparent;
+  padding: 6px 12px;
+  color: var(--moon);
+  white-space: nowrap;
+}
+.ghost:hover { color: var(--paper); border-color: var(--moon); }
+
+/* ── 입장: 열람증 ───────────────────── */
+
+#entry {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 217, 140, 0.16) 0, rgba(255, 217, 140, 0.06) 160px, transparent 300px),
+    var(--deep);
+  transition: opacity 0.5s;
+}
+#entry.leaving { opacity: 0; pointer-events: none; }
+
+.entry-inner {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+#entry h1 {
+  margin: 0;
+  font-weight: normal;
+  font-size: 48px;
+  line-height: 1.1;
+  color: var(--lamp);
+}
+
+.tagline { margin: 6px 0 20px; color: var(--moon); }
+
+/* 열람증: 종이 카드에 나무 띠 */
+.card {
+  position: relative;
+  width: 100%;
+  background: var(--paper);
+  color: #3a2b2f;
+  text-align: left;
+}
+.card-head {
+  background: var(--wood);
+  color: var(--paper);
+  padding: 4px 12px;
+}
+.card-body {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+}
+.portrait {
+  flex: none;
+  width: 72px;
+  height: 90px;
+  display: grid;
+  place-items: center;
+  background: #e9dcbf;
+  box-shadow: inset 0 0 0 2px #d6c49e;
+}
+#portrait {
+  width: 48px;
+  height: 60px;
+  image-rendering: pixelated;
+}
+.fields { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border-bottom: 1px dashed #d6c49e;
+}
+.field-label { width: 40px; flex: none; color: #8a6a5a; }
+.field-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .field-value { text-align: center; }
+.arrow {
+  border: 0;
+  background: transparent;
+  color: var(--wood-2);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.arrow:hover { color: var(--wood); }
+.tiny {
+  border: 0;
+  background: #e9dcbf;
+  color: #6a4a3a;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+#stamp {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border: 2px solid #b4544a;
+  color: #b4544a;
+  font-size: 24px;
+  transform: rotate(-12deg);
+  opacity: 0;
+}
+.stamped #stamp { animation: stamp 0.35s ease-out forwards; }
+@keyframes stamp {
+  from { opacity: 0; transform: rotate(-12deg) scale(1.8); }
+  to { opacity: 0.9; transform: rotate(-12deg) scale(1); }
+}
+
+.primary {
+  margin-top: 16px;
+  width: 100%;
+  border: 0;
+  background: var(--lamp);
+  color: var(--deep);
+  padding: 12px;
+}
+.primary:hover { background: #ffe6b0; }
+
+.fine { margin: 12px 0 0; color: var(--moon); font-size: 12px; }
+
+/* ── 시트 ───────────────────────────── */
+
+#sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: rgba(10, 12, 24, 0.5);
+}
+
+#sheet {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
+  overflow-y: auto;
+  background: var(--sky);
+  padding: 16px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#sheet h2 {
+  margin: 0;
+  font-weight: normal;
+  font-size: 12px;
+  color: var(--lamp);
+}
+#sheet p { margin: 0; }
+#sheet-body { display: flex; flex-direction: column; gap: 10px; }
+#sheet-close { align-self: flex-end; }
+
+.soon { color: var(--moon); }
+.titles { margin: 0; padding-left: 16px; color: var(--moon); }
+
+/* 타이머 */
+.timer-face {
+  font-size: 48px;
+  line-height: 1;
+  text-align: center;
+  padding: 8px 0;
+}
+.timer-face.running { color: var(--lamp); }
+.seg { display: flex; gap: 4px; }
+.seg button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  color: var(--moon);
+}
+.seg button[aria-pressed="true"] { background: var(--sky-2); color: var(--paper); }
+.row { display: flex; gap: 6px; }
+.row > * { flex: 1; }
+.row .primary { margin: 0; padding: 8px; }
+
+/* 책 제목 입력 */
+.book-input {
+  font: inherit;
+  width: 100%;
+  border: 2px solid var(--sky-2);
+  background: var(--deep);
+  color: var(--paper);
+  padding: 8px 10px;
+}
+.book-input::placeholder { color: var(--moon); }
+
+@media (prefers-reduced-motion: reduce) {
+  #entry, #toast { transition: none; }
+  .stamped #stamp { animation: none; opacity: 0.9; }
+}

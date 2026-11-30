@@ -283,13 +283,22 @@ const CHAIR_PAL = {
   r: "#c96a5e",
 };
 
-export const chairBack = () => bake(CHAIR_BACK, CHAIR_PAL);
-export const chairFront = () => bake(CHAIR_FRONT, CHAIR_PAL);
+let chairBackC: HTMLCanvasElement | undefined;
+let chairFrontC: HTMLCanvasElement | undefined;
+export const chairBack = () => (chairBackC ??= bake(CHAIR_BACK, CHAIR_PAL));
+export const chairFront = () => (chairFrontC ??= bake(CHAIR_FRONT, CHAIR_PAL));
+
+// 손으로 찍은 "신간" (7x7 두 글자, 사이 2칸)
+const SHIN = ["..o...o", "..o...o", ".o.o..o", "o...o.o", "......o", ".o.....", ".ooooo."];
+const GAN = ["oooo.o.", "...o.o.", "..o..oo", ".o...o.", ".....o.", ".o.....", ".ooooo."];
+const SINGAN = sprite("singan", SHIN.map((r, i) => r + ".." + GAN[i]));
+let singanC: HTMLCanvasElement | undefined;
+const singan = () => (singanC ??= bake(SINGAN, { o: "#7a3b30" }));
 
 // 이달의 신간 진열대 (표지를 앞으로 세워 둔 2단 진열대)
 const NEW_COVERS = ["#e7a6a6", "#4a6a9c", "#d9a94a", "#5e8c6a", "#8a5a8c"];
 
-function newReleaseStand(p: Painter, x: number, y: number) {
+export function newReleaseStand(p: Painter, x: number, y: number) {
   const w = 52;
   // 다리 + 그림자
   p.rect(x + 2, y + 40, w - 4, 3, "rgba(40,20,10,0.2)");
@@ -298,6 +307,7 @@ function newReleaseStand(p: Painter, x: number, y: number) {
   // 간판
   p.rect(x + 8, y - 12, w - 16, 10, C.woodDark);
   p.rect(x + 9, y - 11, w - 18, 8, "#f6ecd6");
+  p.blit(singan(), x + 18, y - 11);
   p.vline(x + 12, y - 2, 3, C.woodDark);
   p.vline(x + w - 13, y - 2, 3, C.woodDark);
   // 두 단
@@ -318,7 +328,7 @@ function newReleaseStand(p: Painter, x: number, y: number) {
 }
 
 // 음악 코너: 낮은 장 + 턴테이블
-function musicCorner(p: Painter, x: number, y: number) {
+export function musicCorner(p: Painter, x: number, y: number) {
   const w = 44;
   p.rect(x + 1, y + 26, w - 2, 3, "rgba(40,20,10,0.2)");
   p.rect(x, y + 8, w, 19, C.wood);
@@ -345,7 +355,7 @@ function musicCorner(p: Painter, x: number, y: number) {
   p.hline(x + 40, y - 9, 3, C.outline);
 }
 
-function tallPlant(p: Painter, x: number, y: number) {
+export function tallPlant(p: Painter, x: number, y: number) {
   p.rect(x + 2, y + 18, 10, 9, C.pot);
   p.hline(x + 1, y + 18, 12, C.potDark);
   p.rect(x + 3, y + 26, 8, 1, C.potDark);
@@ -370,8 +380,9 @@ const CAT = sprite("cat", [
   ".oXXXXXXXXXXo.",
   "..oooooooooo..",
 ]);
+let catC: HTMLCanvasElement | undefined;
 export const cat = () =>
-  bake(CAT, { o: C.outline, x: "#e8a25a", X: "#c47f3e", z: C.outline, w: "#fff4dc" });
+  (catC ??= bake(CAT, { o: C.outline, x: "#e8a25a", X: "#c47f3e", z: C.outline, w: "#fff4dc" }));
 
 // 손으로 찍은 "휴" 글자 (9x8)
 const HYU = sprite("hyu", [
@@ -387,7 +398,17 @@ const HYU = sprite("hyu", [
 
 // ── 방 전체 (캐릭터·책상 위 소품 제외) ────────────────
 
-export function drawRoomBack(p: Painter) {
+/** 소품 위치 (방 좌표, 왼쪽 위 기준) */
+export const PROPS = {
+  stand: { x: 12, y: 140 },
+  music: { x: 266, y: 150 },
+  plantL: { x: 4, y: 76 },
+  plantR: { x: 300, y: 76 },
+  cat: { x: 196, y: 152 },
+};
+
+/** 움직이지 않고 늘 캐릭터 뒤에 깔리는 배경: 벽, 서가, 창문, 바닥, 러그, 매트 */
+export function drawBackground(p: Painter) {
   wall(p);
   bookshelf(p, 6, 8, 116, 64, 11);
   bookshelf(p, 198, 8, 116, 64, 23);
@@ -400,11 +421,16 @@ export function drawRoomBack(p: Painter) {
   p.blit(bake(HYU, { o: C.beam }), 156, 61);
   floor(p);
   rug(p, 96, 140, 128, 34);
-  newReleaseStand(p, 12, 140);
-  musicCorner(p, 266, 150);
-  tallPlant(p, 300, 76);
-  tallPlant(p, 4, 76);
   // 입구 매트
   p.rect(140, 184, 40, 8, C.cushion);
   p.box(141, 185, 38, 7, "#c96a5e");
+}
+
+/** 시안 보드용: 배경 + 소품 (캐릭터와 깊이 정렬 없이) */
+export function drawRoomBack(p: Painter) {
+  drawBackground(p);
+  newReleaseStand(p, PROPS.stand.x, PROPS.stand.y);
+  musicCorner(p, PROPS.music.x, PROPS.music.y);
+  tallPlant(p, PROPS.plantR.x, PROPS.plantR.y);
+  tallPlant(p, PROPS.plantL.x, PROPS.plantL.y);
 }

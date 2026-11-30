@@ -22,7 +22,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-await page.goto("http://localhost:5199/");
+await page.goto("http://localhost:5199/preview.html");
 try {
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 15000 });
 } catch {

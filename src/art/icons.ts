@@ -4,8 +4,18 @@ import { sprite, bake, Painter, type Sprite } from "./pixel";
 import { C } from "./palette";
 
 export type Status = "reading" | "studying" | "music" | "tea";
+export type Emote = Status | "heart";
 
-const ICONS: Record<Status, Sprite> = {
+const ICONS: Record<Emote, Sprite> = {
+  heart: sprite("icon-heart", [
+    ".oo...oo.",
+    "oPPo.oPPo",
+    "oPwPoPPPo",
+    "oPPPPPPPo",
+    ".oPPPPPo.",
+    "..oPPPo..",
+    "...ooo...",
+  ]),
   reading: sprite("icon-reading", [
     ".ooo.ooo.",
     "onnnonnno",
@@ -56,14 +66,21 @@ const ICON_PAL = {
   G: "#7fae6a",
   c: "#fffaf0",
   C: "#e6dcc8",
+  w: "#ffffff",
 };
 
-export function icon(s: Status): HTMLCanvasElement {
-  return bake(ICONS[s], ICON_PAL);
+const iconCache = new Map<Emote, HTMLCanvasElement>();
+export function icon(s: Emote): HTMLCanvasElement {
+  let c = iconCache.get(s);
+  if (!c) {
+    c = bake(ICONS[s], ICON_PAL);
+    iconCache.set(s, c);
+  }
+  return c;
 }
 
-/** 13x11 말풍선 + 아이콘. (x, y) 는 꼬리 끝 위치 */
-export function drawBubble(p: Painter, s: Status, tipX: number, tipY: number) {
+/** 13x11 말풍선 + 아이콘. (tipX, tipY) 는 꼬리 끝 위치 */
+export function drawBubble(p: Painter, s: Emote, tipX: number, tipY: number) {
   const w = 13;
   const h = 9;
   const x = tipX - 6;

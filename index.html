@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>쉿서관 · 픽셀 시안</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #2a1e22;
+        color: #f6ecd6;
+        font-family: Galmuri11, sans-serif;
+      }
+      h1 { font-family: Galmuri14, sans-serif; font-weight: normal; margin: 0 0 16px; }
+      h2 { font-weight: normal; margin: 28px 0 10px; color: #e0b54a; }
+      canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
+    </style>
+  </head>
+  <body>
+    <h1>쉿서관 · 픽셀 시안 v0.1</h1>
+    <h2>제1열람실</h2>
+    <canvas id="room"></canvas>
+    <h2>미니미</h2>
+    <canvas id="sheet"></canvas>
+    <script type="module" src="/src/preview.ts"></script>
+  </body>
+</html>

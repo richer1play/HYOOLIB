@@ -1,0 +1,231 @@
+// 미니미 캐릭터. 16x20 픽셀, 머리가 큰 2.5등신.
+//
+// 글자 → 색 (palette 는 variant 마다 바뀜)
+//   o 외곽선   s 피부   S 피부 그림자   b 볼터치   m 입   e 눈   w 눈 하이라이트
+//   h 머리     H 머리 그림자   L 머리 하이라이트
+//   c 옷       C 옷 그림자     k 옷깃
+//   p 바지     f 신발
+//   t 모자     T 모자 그림자   q 방울
+//   n 책장(종이)  N 종이 그림자  B 책 표지
+
+import { sym, sprite, bake, type Palette, type Sprite } from "./pixel";
+import { C } from "./palette";
+
+export type HairStyle = "bob" | "buns" | "beanie";
+export type Pose = "front" | "back" | "sit" | "sitBack";
+
+// ── 머리 윗부분 (0~7줄) ─────────────────────────────
+
+const TOP: Record<HairStyle, string[]> = {
+  bob: [
+    sym("........"),
+    sym(".....ooo"),
+    sym("...oohhh"),
+    "..ohhLLhhhhhho..",
+    ".ohhLhhhhhhhhho.",
+    sym(".ohhhhhh"),
+    sym("ohhhhhhh"),
+    sym("ohHhhhhh"),
+  ],
+  buns: [
+    sym(".ooo...."),
+    sym("ohLhoooo"),
+    sym("ohhhohhh"),
+    sym(".ooohhhh"),
+    ".ohhLhhhhhhhhho.",
+    sym(".ohhhhhh"),
+    sym("ohhhhhhh"),
+    sym("ohHhhhhh"),
+  ],
+  beanie: [
+    sym("......oo"),
+    sym(".....oqq"),
+    sym("...ooooq"),
+    sym("..ottttt"),
+    sym(".otttttt"),
+    sym(".otTttTt"),
+    sym("oTTTTTTT"),
+    sym("oTtTtTtT"),
+  ],
+};
+
+// ── 얼굴 (8~12줄) ───────────────────────────────────
+
+const FACE = [
+  sym("ohhsshhs"), // 앞머리 끝
+  sym("ohssssss"),
+  "ohsswesssswessho", // 눈 윗줄 (하이라이트는 양쪽 다 왼쪽)
+  sym("ohsseess"),
+  sym("ohsbsssm"), // 볼터치 + 입
+];
+
+// 책을 내려다보는 얼굴 (눈을 한 줄로 → 아래를 보는 느낌)
+const FACE_DOWN = [
+  sym("ohhsshhs"),
+  sym("ohssssss"),
+  sym("ohssssss"),
+  sym("ohsseess"),
+  sym("ohsbssss"),
+];
+
+const BACK_HEAD = [
+  sym("ohhhhhhh"),
+  sym("ohhhhhhh"),
+  sym("ohHhhhhh"),
+  sym("ohHhhhhh"),
+  sym("ohhHhhhh"),
+];
+
+// ── 턱 + 몸 (13~19줄) ───────────────────────────────
+
+/** 단발은 머리카락이 턱 옆까지 내려온다 */
+const CHIN_FRONT: Record<HairStyle, string[]> = {
+  bob: [sym("ohhsssss"), sym(".ohooooo"), sym("..oocckk")],
+  buns: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
+  beanie: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
+};
+
+const CHIN_BACK: Record<HairStyle, string[]> = {
+  bob: [sym("ohhhhhhh"), sym(".ohHHHHH"), sym("..oocccc")],
+  buns: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
+  beanie: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
+};
+
+const BODY = [
+  sym("..oCcccc"),
+  sym("..osCccc"), // 손
+  sym("...opppp"),
+  sym("...offo."),
+];
+
+const BODY_BACK = [
+  sym("..oCcccc"),
+  sym("..osCccc"),
+  sym("...opppp"),
+  sym("...offo."),
+];
+
+// 앉은 모습: 책상이 허리 아래를 가리므로 16줄까지만
+const BODY_SIT = [sym("..oCcccc")];
+
+function build(style: HairStyle, pose: Pose): Sprite {
+  const name = `${style}-${pose}`;
+  switch (pose) {
+    case "front":
+      return sprite(name, [...TOP[style], ...FACE, ...CHIN_FRONT[style], ...BODY]);
+    case "back":
+      return sprite(name, [...TOP[style], ...BACK_HEAD, ...CHIN_BACK[style], ...BODY_BACK]);
+    case "sit":
+      return sprite(name, [...TOP[style], ...FACE_DOWN, ...CHIN_FRONT[style], ...BODY_SIT]);
+    case "sitBack":
+      return sprite(name, [...TOP[style], ...BACK_HEAD, ...CHIN_BACK[style], ...BODY_SIT]);
+  }
+}
+
+// ── 책상 위에 펼친 책 (손 포함) ─────────────────────
+
+export const OPEN_BOOK = sprite("open-book", [
+  ".oooo..oooo.",
+  "onnnnoonnnno",
+  "snNNnoonNNns",
+  "onnnnoonnnno",
+  ".oooooooooo.",
+]);
+
+// ── 캐릭터 종류 ─────────────────────────────────────
+
+export interface Variant {
+  id: string;
+  style: HairStyle;
+  /** 자동 별명 예시 */
+  nickname: string;
+  hair: [base: string, shade: string, light: string];
+  cloth: [base: string, shade: string];
+  collar: string;
+  hat?: [base: string, shade: string];
+  pompom?: string;
+  bookCover: string;
+}
+
+export const VARIANTS: Variant[] = [
+  {
+    id: "bookmark",
+    style: "bob",
+    nickname: "조용한 책갈피",
+    hair: ["#7a4b33", "#5c3524", "#a06a45"],
+    cloth: ["#f1e2c4", "#d6bf98"],
+    collar: "#c9736b",
+    bookCover: "#b4544a",
+  },
+  {
+    id: "pencil",
+    style: "buns",
+    nickname: "포근한 연필",
+    hair: ["#3d3a55", "#2a2840", "#5f5b80"],
+    cloth: ["#6f9c78", "#557d5e"],
+    collar: "#fffaf0",
+    bookCover: "#4a6a9c",
+  },
+  {
+    id: "owl",
+    style: "beanie",
+    nickname: "졸린 부엉이",
+    hair: ["#d9a35b", "#b47f3e", "#f0c27a"],
+    cloth: ["#4f5f94", "#3c4975"],
+    collar: "#fffaf0",
+    hat: ["#e0b54a", "#bf9437"],
+    pompom: "#fff4dc",
+    bookCover: "#5e8c6a",
+  },
+  {
+    id: "bookworm",
+    style: "bob",
+    nickname: "작은 책벌레",
+    hair: ["#a99bd6", "#8577b8", "#c9bfea"],
+    cloth: ["#e7a6a6", "#c98585"],
+    collar: "#fffaf0",
+    bookCover: "#d9a94a",
+  },
+];
+
+export function paletteOf(v: Variant): Palette {
+  return {
+    o: C.outline,
+    s: C.skin,
+    S: C.skinShade,
+    b: C.blush,
+    m: C.mouth,
+    e: C.eye,
+    w: C.white,
+    h: v.hair[0],
+    H: v.hair[1],
+    L: v.hair[2],
+    c: v.cloth[0],
+    C: v.cloth[1],
+    k: v.collar,
+    p: C.pants,
+    f: C.shoes,
+    t: v.hat?.[0] ?? v.hair[0],
+    T: v.hat?.[1] ?? v.hair[1],
+    q: v.pompom ?? C.white,
+    n: C.page,
+    N: C.pageShade,
+    B: v.bookCover,
+  };
+}
+
+/** variant + 자세 → 구워진 캔버스 (한 번 구우면 캐시) */
+const cache = new Map<string, HTMLCanvasElement>();
+export function minimi(v: Variant, pose: Pose, flip = false): HTMLCanvasElement {
+  const key = `${v.id}:${pose}:${flip}`;
+  let c = cache.get(key);
+  if (!c) {
+    c = bake(build(v.style, pose), paletteOf(v), flip);
+    cache.set(key, c);
+  }
+  return c;
+}
+
+export function openBook(v: Variant): HTMLCanvasElement {
+  return bake(OPEN_BOOK, paletteOf(v));
+}

@@ -1,8 +1,8 @@
-node_modules/
-dist/
-.wrangler/
-.dev.vars
-.env
 *.log
 .DS_Store
+.dev.vars
+.env
+.wrangler/
+dist/
+node_modules/
 shots/

@@ -1,4 +1,4 @@
-// 휴서관 앱 시작점: 열람증(입장) → 열람실.
+// 휴도서관 앱 시작점: 열람증(입장) → 열람실.
 
 import "./ui/fonts.css";
 import "./ui/style.css";
@@ -266,7 +266,7 @@ function openSpot(spot: Spot, scene: Scene) {
       );
       break;
     case "music":
-      openSheet("music", "음악 코너", `<p>휴서관에 흐를 음악을 만들고 있어요. 다음에 오면 들을 수 있을 거예요.</p>`);
+      openSheet("music", "음악 코너", `<p>휴도서관에 흐를 음악을 만들고 있어요. 다음에 오면 들을 수 있을 거예요.</p>`);
       break;
     case "cat":
       scene.catEmoteUntil = performance.now() + 2500;

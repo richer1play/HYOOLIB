@@ -36,7 +36,7 @@ function todayKey() {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-/** 오늘 휴서관에 머문 시간(초) */
+/** 오늘 휴도서관에 머문 시간(초) */
 export function loadTodaySeconds(): number {
   const t = read<{ date: string; seconds: number }>(KEY_TODAY);
   return t && t.date === todayKey() ? t.seconds : 0;

@@ -1,5 +1,6 @@
 // 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머를 눌러 보고 화면을 저장한다.
-// 사용: npm run shot:app  → shots/app-*.png
+// 사용: npm run shot:app                 → 내 컴퓨터의 개발 서버를 점검, shots/app-*.png
+//      npm run shot:live                → 배포된 실제 사이트를 점검, shots/live-*.png
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
@@ -13,8 +14,11 @@ try {
 }
 const { chromium, devices } = pw;
 
-const server = await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
-await server.listen();
+const SITE = process.env.SITE_URL; // 주어지면 개발 서버 대신 그 주소를 점검
+const PREFIX = SITE ? "live" : "app";
+const server = SITE ? null : await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
+await server?.listen();
+const URL_TO_TEST = SITE ?? "http://localhost:5198/";
 mkdirSync("shots", { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -24,9 +28,9 @@ async function run(name, contextOptions) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
   page.on("console", (m) => m.type() === "error" && problems.push(`[${name}] ${m.text()}`));
-  await page.goto("http://localhost:5198/");
+  await page.goto(URL_TO_TEST);
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `shots/app-${name}-1-entry.png` });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
 
   await page.click("#enter");
   await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);
@@ -51,20 +55,20 @@ async function run(name, contextOptions) {
   // 3) 상태: 공부
   await page.click('[data-status="studying"]');
   await page.waitForTimeout(200);
-  await page.screenshot({ path: `shots/app-${name}-2-seated.png` });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-2-seated.png` });
 
   // 4) 타이머 열고 시작
   await page.click("#timer-chip");
   await page.click("#t-toggle");
   await page.waitForTimeout(1200);
-  await page.screenshot({ path: `shots/app-${name}-3-timer.png` });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-3-timer.png` });
   await page.keyboard.press("Escape");
 
   // 5) 일어나서 신간 진열대 누르기
   await page.click("#stand-up");
   await tapWorld(36, 150);
   await page.waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 10000 });
-  await page.screenshot({ path: `shots/app-${name}-4-stand.png` });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-4-stand.png` });
 
   const state = await page.evaluate(() => ({
     scale: window.__hyu.view.scale,
@@ -79,7 +83,7 @@ await run("desktop", { viewport: { width: 1280, height: 860 } });
 await run("phone", { ...devices["iPhone 13"] });
 
 await browser.close();
-await server.close();
+await server?.close();
 if (problems.length) {
   console.error("문제:\n" + problems.join("\n"));
   process.exit(1);

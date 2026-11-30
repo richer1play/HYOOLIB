@@ -11,7 +11,8 @@
     "check": "tsc --noEmit",
     "shot": "node scripts/screenshot.mjs",
     "shot:app": "node scripts/app-shot.mjs",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "shot:live": "SITE_URL=https://hyoolib.richer1play.workers.dev/ node scripts/app-shot.mjs"
   },
   "dependencies": {
     "galmuri": "2.40.3"

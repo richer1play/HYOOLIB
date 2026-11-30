@@ -41,12 +41,14 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
 - `npm run shot:app` — 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대까지 자동으로 눌러 보고 스크린샷
+- `npm run shot:live` — 같은 점검을 실제 사이트(https://hyoolib.richer1play.workers.dev)에서 (shots/live-*.png)
 
 ## 배포
 
 - **Workers Builds 사용 중 (2026-11-30 연결).** Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포한다. 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`).
 - **`main` 에 푸시 = 바로 실제 서비스 반영.** 푸시 전에 `npm run check` 와 `npm run shot:app` 이 통과해야 한다.
-- 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 배포 결과(빌드 로그)는 Cloudflare 대시보드에서 사용자가 확인한다.
+- 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.
+- 실제 주소: https://hyoolib.richer1play.workers.dev — 푸시하고 1~2분 뒤 `npm run shot:live` 로 반영됐는지 확인한다 (화면의 `/assets/index-*.js` 이름이 로컬 `npm run build` 결과와 같으면 최신).
 
 ## 작업 규칙
 

@@ -1,8 +1,8 @@
 {
-  "name": "shhseogwan",
+  "name": "hyuseogwan",
   "private": true,
   "version": "0.1.0",
-  "description": "쉿서관 — 미니미로 찾아와 조용히 책을 읽는 웹 가상 도서관",
+  "description": "휴서관 — 미니미로 찾아와 조용히 책을 읽는 웹 가상 도서관",
   "type": "module",
   "scripts": {
     "dev": "vite",

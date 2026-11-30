@@ -373,16 +373,16 @@ const CAT = sprite("cat", [
 export const cat = () =>
   bake(CAT, { o: C.outline, x: "#e8a25a", X: "#c47f3e", z: C.outline, w: "#fff4dc" });
 
-// 손으로 찍은 "쉿" 글자 (9x8)
-const SHH = sprite("shh", [
-  "...o...o.",
-  "..o.o..o.",
-  ".o...o.o.",
-  "oooooo.o.",
-  "...o...o.",
+// 손으로 찍은 "휴" 글자 (9x8)
+const HYU = sprite("hyu", [
   "....o....",
-  "...o.o...",
-  ".oo...oo.",
+  ".ooooooo.",
+  "...ooo...",
+  "..o...o..",
+  "...ooo...",
+  "ooooooooo",
+  "..o...o..",
+  "..o...o..",
 ]);
 
 // ── 방 전체 (캐릭터·책상 위 소품 제외) ────────────────
@@ -394,10 +394,10 @@ export function drawRoomBack(p: Painter) {
   curtain(p, 126, 8, 54, false);
   curtain(p, 187, 8, 54, true);
   windowArch(p, 134, 10, 52, 46);
-  // "쉿" 명패
+  // "휴" 명패
   p.rect(153, 60, 14, 10, C.brassDark);
   p.rect(154, 61, 12, 8, C.brass);
-  p.blit(bake(SHH, { o: C.beam }), 156, 61);
+  p.blit(bake(HYU, { o: C.beam }), 156, 61);
   floor(p);
   rug(p, 96, 140, 128, 34);
   newReleaseStand(p, 12, 140);

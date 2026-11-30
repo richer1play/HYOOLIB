@@ -16,6 +16,7 @@
 ```
 index.html              앱 (열람증 입장 → 열람실)
 preview.html            픽셀 시안 보드 (개발 서버 전용, 배포 안 함)
+styles.html             그래픽 대안 시안 A·B·C (개발 서버 전용, src/styles/, `node scripts/styles-shot.mjs`)
 src/main.ts             앱 시작점: 입장, 화면 누르기, 다른 사람 표시, 하단 독, 시트, 타이머
 src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM 금지)
   layout.ts             방 배치: 좌석·소품 좌표, 입장 위치

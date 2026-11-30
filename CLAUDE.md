@@ -44,9 +44,9 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 
 ## 배포
 
-- 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`). 두 가지 방법 중 사용자가 고른 쪽을 쓴다.
-  - Workers Builds: Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포.
-  - API 토큰: 사용자가 작업 환경 설정의 네트워크 시크릿(`api.cloudflare.com`)에 넣은 토큰으로 `npm run deploy`. 토큰을 채팅이나 파일에 적지 않는다.
+- **Workers Builds 사용 중 (2026-11-30 연결).** Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포한다. 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`).
+- **`main` 에 푸시 = 바로 실제 서비스 반영.** 푸시 전에 `npm run check` 와 `npm run shot:app` 이 통과해야 한다.
+- 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 배포 결과(빌드 로그)는 Cloudflare 대시보드에서 사용자가 확인한다.
 
 ## 작업 규칙
 

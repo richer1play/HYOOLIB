@@ -3,6 +3,7 @@
 
 import { ROOM_W, ROOM_H, SEAT_IDS } from "./layout";
 import { isValidNickname } from "./names";
+import { CATALOG_IDS } from "./catalog";
 
 /** 열람실 하나의 정원 (= 좌석 수). 꽉 차면 다음 열람실로 */
 export const ROOM_CAPACITY = 16;
@@ -26,6 +27,7 @@ export interface PeerState {
   y: number;
   seat: string | null;
   status: StatusId | null;
+  book: string | null; // 서가에서 읽는 작품 id (목록에 있는 것만)
 }
 
 export type ClientMsg =
@@ -33,7 +35,7 @@ export type ClientMsg =
   | { t: "move"; x: number; y: number }
   | { t: "sit"; seat: string }
   | { t: "stand" }
-  | { t: "status"; s: StatusId | null }
+  | { t: "status"; s: StatusId | null; book?: string }
   | { t: "emote"; k: EmoteId; to?: string };
 
 export type ServerMsg =
@@ -44,7 +46,7 @@ export type ServerMsg =
   | { t: "move"; id: string; x: number; y: number }
   | { t: "sit"; id: string; seat: string }
   | { t: "stand"; id: string }
-  | { t: "status"; id: string; s: StatusId | null }
+  | { t: "status"; id: string; s: StatusId | null; book: string | null }
   | { t: "emote"; id: string; k: EmoteId; to?: string }
   | { t: "seatTaken"; seat: string };
 
@@ -83,9 +85,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return typeof m.seat === "string" && SEAT_IDS.has(m.seat) ? { t: "sit", seat: m.seat } : null;
     case "stand":
       return { t: "stand" };
-    case "status":
+    case "status": {
       if (m.s === null) return { t: "status", s: null };
-      return STATUSES.includes(m.s as StatusId) ? { t: "status", s: m.s as StatusId } : null;
+      if (!STATUSES.includes(m.s as StatusId)) return null;
+      if (m.book !== undefined && !(typeof m.book === "string" && CATALOG_IDS.has(m.book))) return null;
+      return { t: "status", s: m.s as StatusId, ...(m.s === "reading" && m.book ? { book: m.book as string } : {}) };
+    }
     case "emote": {
       if (!EMOTES.includes(m.k as EmoteId)) return null;
       if (m.to !== undefined && !(typeof m.to === "string" && m.to.length <= 16)) return null;

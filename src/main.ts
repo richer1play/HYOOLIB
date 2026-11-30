@@ -11,6 +11,9 @@ import { Scene } from "./game/scene";
 import { View } from "./game/view";
 import { seatAt, spotAt, SEATS, SPAWN, type Spot } from "./game/world";
 import { Net } from "./net/client";
+import { describeSky } from "./art/sky";
+import { Reader } from "./ui/reader";
+import { CATALOG, bookById, type Book } from "./shared/catalog";
 import type { EmoteId, PeerState, ServerMsg, StatusId } from "./shared/protocol";
 import { randomNickname } from "./state/names";
 import { loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, type Profile } from "./state/store";
@@ -82,7 +85,10 @@ $("#enter").addEventListener("click", () => {
 let started = false;
 const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
-let bookTitle = "";
+let bookTitle = ""; // 가져온 책 제목 (내 화면에만)
+const reader = new Reader();
+/** 서가 작품 읽기 (열람실에 들어가면 앉은 상태와 연결됨) */
+let readBook: (id: string) => void = (id) => void reader.open(id);
 /** 이름표와 행동 시트를 띄운 다른 사람 */
 let selectedPeer: Avatar | null = null;
 
@@ -120,6 +126,7 @@ function startRoom() {
     if (seat) {
       a.sit(seat);
       a.status = p.status;
+      a.book = p.book ?? null;
     }
     peers.set(p.id, a);
   };
@@ -149,7 +156,7 @@ function startRoom() {
         m.peers.forEach(addPeer);
         // 다시 연결됐을 때: 내 자리·상태·위치를 다시 알린다
         if (me.seatClaim) net.send({ t: "sit", seat: me.seatClaim });
-        if (me.seat && me.status) net.send({ t: "status", s: me.status });
+        if (me.seat && me.status) sendStatus();
         if (!me.seatClaim && (me.x !== SPAWN.x || me.y !== SPAWN.y)) net.send({ t: "move", ...me.destination });
         break;
       case "join":
@@ -171,7 +178,10 @@ function startRoom() {
         break;
       case "status": {
         const a = peers.get(m.id);
-        if (a) a.status = m.s;
+        if (a) {
+          a.status = m.s;
+          a.book = m.book ?? null;
+        }
         break;
       }
       case "emote": {
@@ -226,7 +236,14 @@ function startRoom() {
          <button type="button" class="primary" id="p-tea">차 한 잔 건네기</button>
        </div>`,
     );
-    $(".person-status").textContent = a.seat ? (a.status ? STATUS_TEXT[a.status] : "자리에 앉아 쉬는 중") : "열람실을 둘러보는 중";
+    const b = bookById(a.book);
+    $(".person-status").textContent = !a.seat
+      ? "열람실을 둘러보는 중"
+      : b && a.status === "reading"
+        ? `${b.author} 「${b.title}」 읽는 중`
+        : a.status
+          ? STATUS_TEXT[a.status]
+          : "자리에 앉아 쉬는 중";
     $("#p-wave").addEventListener("click", () => {
       if (emote("wave", a)) closeSheet();
     });
@@ -240,7 +257,7 @@ function startRoom() {
   me.onArrive = (a) => {
     if (a.kind === "sit") {
       if (!me.status) me.status = "reading";
-      net.send({ t: "status", s: me.status });
+      sendStatus();
       syncDock(me);
       toast("자리에 앉았어요. 지금 하는 일을 골라 보세요.");
     } else {
@@ -287,15 +304,33 @@ function startRoom() {
     syncDock(me);
   });
 
+  // ── 상태 보내기 · 서가 작품 읽기 ──
+  const sendStatus = () => {
+    if (!me.seat || !me.status) return;
+    net.send({ t: "status", s: me.status, ...(me.status === "reading" && me.book ? { book: me.book } : {}) });
+  };
+  readBook = (id: string) => {
+    closeSheet();
+    if (me.seat) {
+      me.status = "reading";
+      me.book = id;
+      bookTitle = "";
+      sendStatus();
+      syncDock(me);
+    }
+    void reader.open(id);
+  };
+
   // ── 상태 버튼 ──
   document.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((btn) => {
     const s = btn.dataset.status as Status;
     btn.querySelector("img")!.src = icon(s).toDataURL();
     btn.addEventListener("click", () => {
       me.status = s;
-      net.send({ t: "status", s });
+      if (s !== "reading") me.book = null;
+      sendStatus();
       syncDock(me);
-      if (s === "reading") askBookTitle();
+      if (s === "reading") openShelf(true);
     });
   });
   $("#stand-up").addEventListener("click", () => {
@@ -336,7 +371,11 @@ function startRoom() {
     const named = selectedPeer && peers.has(selectedPeer.id) ? [selectedPeer] : [];
     const labels = scene.draw([me, ...peers.values()], me, named);
     const mine = labels[labels.length - 1];
-    if (me.seat && me.status === "reading" && bookTitle) mine.text += ` 『${bookTitle}』`;
+    if (me.seat && me.status === "reading") {
+      const b = bookById(me.book);
+      if (b) mine.text += ` 「${b.title}」`;
+      else if (bookTitle) mine.text += ` 『${bookTitle}』`;
+    }
     view.render(scene.canvas, labels);
     updateHud();
     requestAnimationFrame(frame);
@@ -418,26 +457,10 @@ addEventListener("keydown", (e) => {
 function openSpot(spot: Spot, scene: Scene) {
   switch (spot) {
     case "stand":
-      openSheet(
-        "stand",
-        "이달의 신간",
-        `<p>출판사의 새 책이 이 진열대에 놓일 예정이에요. 책 소개를 읽고, 서점의 공식 미리보기로 바로 넘어갈 수 있어요.</p>
-         <p class="soon">준비하고 있어요.</p>`,
-      );
+      openStand();
       break;
     case "shelf":
-      openSheet(
-        "shelf",
-        "서가",
-        `<p>저작권이 끝난 한국 문학을 이 서가에서 바로 읽을 수 있게 준비하고 있어요.</p>
-         <ul class="titles">
-           <li>김소월, 진달래꽃</li>
-           <li>윤동주, 하늘과 바람과 별과 시</li>
-           <li>이상, 날개</li>
-           <li>김유정, 봄봄</li>
-           <li>현진건, 운수 좋은 날</li>
-         </ul>`,
-      );
+      openShelf();
       break;
     case "music":
       openSheet("music", "음악 코너", `<p>휴앤서관에 흐를 음악을 만들고 있어요. 다음에 오면 들을 수 있을 거예요.</p>`);
@@ -447,9 +470,69 @@ function openSpot(spot: Spot, scene: Scene) {
       toast("고양이가 골골거려요.");
       break;
     case "window":
-      toast("창밖에 초승달이 떴어요.");
+      toast(describeSky(scene.sky));
       break;
   }
+}
+
+// ── 서가 ────────────────────────────────────────────
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** 이달의 추천: 겨울(12~2월)엔 눈·겨울 작품, 그 밖엔 날마다 바뀌는 세 편 */
+function monthlyPicks(now = new Date()): Book[] {
+  const m = now.getMonth();
+  if (m === 11 || m <= 1) return CATALOG.filter((b) => b.winter);
+  const day = Math.floor(now.getTime() / 86_400_000);
+  return [0, 1, 2].map((i) => CATALOG[(day * 3 + i * 7) % CATALOG.length]);
+}
+
+function bookGroup(title: string, books: Book[]): HTMLElement[] {
+  const h = el("h3", "shelf-group", title);
+  const ul = el("ul", "shelf-list");
+  for (const b of books) {
+    const btn = el("button");
+    btn.type = "button";
+    const name = el("span", "", b.title);
+    const p = reader.progress(b.id);
+    if (p > 0.02 && p < 0.98) name.append(el("span", "resume", "이어 읽기"));
+    btn.append(name, el("span", "meta", `${b.author}, ${b.year}`));
+    btn.addEventListener("click", () => readBook(b.id));
+    const li = el("li");
+    li.append(btn);
+    ul.append(li);
+  }
+  return [h, ul];
+}
+
+function openShelf(ownBookOption = false) {
+  openSheet("shelf", "서가", "");
+  const body = $("#sheet-body");
+  body.append(el("p", "soon", "저작권이 끝난 우리 문학을 여기서 바로 읽을 수 있어요."));
+  body.append(...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks()));
+  body.append(...bookGroup("시", CATALOG.filter((b) => b.kind === "poem")));
+  body.append(...bookGroup("소설", CATALOG.filter((b) => b.kind === "story")));
+  if (ownBookOption) {
+    const own = el("button", "ghost", "가져온 책을 읽을게요");
+    own.type = "button";
+    own.addEventListener("click", () => askBookTitle());
+    body.append(own);
+  }
+  ($("#sheet-body").querySelector(".shelf-list button") as HTMLElement | null)?.focus();
+}
+
+function openStand() {
+  openSheet("stand", "이달의 신간", "");
+  const body = $("#sheet-body");
+  body.append(el("p", "", "출판사의 새 책을 소개하는 자리예요. 소개되는 책에는 ‘광고’ 표시가 붙어요."));
+  body.append(el("p", "soon", "지금은 준비 중이라, 서가에서 고른 이달의 추천을 놓아 두었어요."));
+  body.append(...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks()));
+  ($("#sheet-body").querySelector(".shelf-list button") as HTMLElement | null)?.focus();
 }
 
 function askBookTitle() {

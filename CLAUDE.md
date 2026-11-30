@@ -21,11 +21,15 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
   layout.ts             방 배치: 좌석·소품 좌표, 입장 위치
   names.ts              자동 별명 목록 (서버는 이 목록의 이름만 받음)
   protocol.ts           메시지 형식, 정원(16), 입력 검사
+  catalog.json / .ts    서가 작품 목록 (저작권 만료 작품만, 서버는 이 id 만 "읽는 중"으로 전달)
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
 src/art/                픽셀 그림 (pixel, palette, minimi, icons, room)
+  sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)
+  xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌, path 길찾기, avatar 한 사람, scene 그리기, view 카메라)
-src/state/              브라우저 저장, 집중 타이머, 종소리
-src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만)
+src/state/              브라우저 저장, 집중 타이머, 종소리, 계절(season.ts)
+src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts)
+public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
 worker/index.ts         Cloudflare Worker: /ws 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
 scripts/                점검 스크립트 (아래 명령 참고)
@@ -41,6 +45,8 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run shot` — 시안 스크린샷
 - `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 정원 초과(17번째 → 다음 열람실)
+- `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
+- `python3 scripts/fetch-books.py` — 서가 작품 원문 받기 (catalog.json 에 추가한 것만)
 - `node scripts/server-test.mjs` — `dev:full` 켠 상태에서 서버 규칙 시험 (이름 검사, 좌석, 빈도 제한 등)
 - `npm run shot:live` / `SITE_URL=https://hyoolib.richer1play.workers.dev node scripts/multi-shot.mjs` — 실제 사이트 점검
 
@@ -58,5 +64,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 그림은 외부 이미지 파일 대신 코드(글자 격자)로 그린다. docs/STYLE.md 를 따른다.
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
 - 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다.
-- 앱 글꼴은 갈무리11 하나만 쓴다. 큰 글자는 12px 의 정수배(24, 36, 48px).
+- 앱 글꼴은 갈무리11 하나만 내려받는다. 큰 글자는 12px 의 정수배(24, 36, 48px). 예외: 읽기 화면 본문은 기기에 있는 명조체(내려받지 않음).
+- 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`.
+- 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.
 - 사용자와는 한국어로 소통한다.

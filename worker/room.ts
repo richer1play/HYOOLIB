@@ -70,6 +70,7 @@ export class Room extends DurableObject<Env> {
         y: SPAWN.y,
         seat: null,
         status: null,
+        book: null,
       };
       c.peer = peer;
       this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers().filter((p) => p.id !== peer.id) });
@@ -84,6 +85,7 @@ export class Room extends DurableObject<Env> {
         p.y = m.y;
         p.seat = null;
         p.status = null;
+        p.book = null;
         this.broadcast({ t: "move", id: p.id, x: m.x, y: m.y }, ws);
         break;
       case "sit":
@@ -97,12 +99,14 @@ export class Room extends DurableObject<Env> {
       case "stand":
         p.seat = null;
         p.status = null;
+        p.book = null;
         this.broadcast({ t: "stand", id: p.id }, ws);
         break;
       case "status":
         if (!p.seat) break;
         p.status = m.s;
-        this.broadcast({ t: "status", id: p.id, s: m.s }, ws);
+        p.book = m.book ?? null;
+        this.broadcast({ t: "status", id: p.id, s: m.s, book: p.book }, ws);
         break;
       case "emote":
         if (now - c.lastEmote < EMOTE_GAP_MS) break;

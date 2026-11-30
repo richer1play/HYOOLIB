@@ -2,6 +2,7 @@
 // 그림은 art/room.ts, 여기는 좌표와 충돌만.
 
 import { ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, type Seat } from "../shared/layout";
+import { SEASON } from "../state/season";
 
 export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN };
 export type { Seat };
@@ -20,7 +21,9 @@ const BLOCKERS: Rect[] = [
   { x: PROPS.stand.x - 2, y: PROPS.stand.y - 6, w: 56, h: 48 },
   { x: PROPS.music.x - 2, y: PROPS.music.y - 2, w: 48, h: 32 },
   { x: PROPS.plantL.x, y: PROPS.plantL.y, w: 16, h: 30 },
-  { x: PROPS.plantR.x, y: PROPS.plantR.y, w: 16, h: 30 },
+  SEASON === "christmas"
+    ? { x: 284, y: 80, w: 32, h: 26 } // 트리 + 선물
+    : { x: PROPS.plantR.x, y: PROPS.plantR.y, w: 16, h: 30 },
   { x: PROPS.cat.x - 2, y: PROPS.cat.y + 2, w: 18, h: 8 },
 ];
 

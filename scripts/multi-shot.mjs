@@ -81,6 +81,14 @@ await A.page.click('[data-status="studying"]');
 await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.status === "studying", aId, { timeout: 5000 });
 ok(true, "B 화면에서 A 의 말풍선이 '공부'로 바뀜");
 
+// A 가 '읽기' → 서가에서 「진달래꽃」 → B 화면에 A 가 읽는 작품이 전달됨
+await A.page.click('[data-status="reading"]');
+await A.page.locator("#sheet .shelf-list button", { hasText: "진달래꽃" }).first().click();
+await A.page.waitForFunction(() => document.querySelectorAll("#reader-text p").length > 2, null, { timeout: 10000 });
+await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.book === "jindallae", aId, { timeout: 5000 });
+ok(true, "A 가 서가에서 고른 작품이 B 에게 전달됨");
+await A.page.click("#reader-close");
+
 // B 가 앉아 있는 A 를 눌러 차 건네기 (휴대폰은 화면이 좁으니 A 쪽으로 먼저 걸어간다)
 await B.tapWorld(100, 140);
 await B.page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 15000 });
@@ -89,6 +97,7 @@ const aHead = await B.page.evaluate((id) => window.__hyu.peers.get(id).headTop()
 await B.tapWorld(aHead.x, aHead.y + 8);
 await B.page.waitForSelector("#p-tea", { timeout: 5000 });
 ok((await B.page.textContent("#sheet-title")) === (await A.page.evaluate(() => window.__hyu.me.name)), "A 를 누르면 A 의 이름이 뜬 시트");
+ok((await B.page.textContent(".person-status")).includes("「진달래꽃」 읽는 중"), "시트에 'OOO 「진달래꽃」 읽는 중'");
 await B.page.screenshot({ path: `shots/${PREFIX}-B-person.png` });
 await B.page.click("#p-tea");
 await A.page.waitForFunction(() => document.getElementById("toast").textContent.includes("차 한 잔을 건넸어요"), null, { timeout: 5000 });

@@ -5,8 +5,11 @@ import { minimi, openBook } from "../art/minimi";
 import { drawBubble } from "../art/icons";
 import {
   drawBackground, tableTop, bankerLamp, lampGlow, chairBack, chairFront, cat,
-  newReleaseStand, musicCorner, tallPlant, PROPS,
+  newReleaseStand, musicCorner, tallPlant, PROPS, WINDOW, windowMask, windowOverlay,
 } from "../art/room";
+import { drawSky, skyState, windowLight, SKY_W, SKY_H, type SkyState } from "../art/sky";
+import { drawGarlandLights, drawTree, catXmas } from "../art/xmas";
+import { SEASON } from "../state/season";
 import { ROOM_W, ROOM_H, TABLES, SEATS, seatSpritePos } from "./world";
 import type { Avatar } from "./avatar";
 
@@ -25,18 +28,58 @@ export class Scene {
   /** 바닥을 눌렀을 때 잠깐 보이는 표시 */
   marker: { x: number; y: number; at: number } | null = null;
 
+  readonly xmas = SEASON === "christmas";
+  /** 마지막으로 그린 창밖 상태 (창문을 눌렀을 때 문구용) */
+  sky: SkyState = skyState();
+  private skyCanvas = document.createElement("canvas");
+  private skyP: Painter;
+  private mask = windowMask();
+  private overlay = windowOverlay();
+
   constructor() {
     this.canvas.width = this.bg.width = ROOM_W;
     this.canvas.height = this.bg.height = ROOM_H;
     this.p = new Painter(this.canvas.getContext("2d")!);
-    drawBackground(new Painter(this.bg.getContext("2d")!));
+    drawBackground(new Painter(this.bg.getContext("2d")!), { xmas: this.xmas });
+    this.skyCanvas.width = SKY_W;
+    this.skyCanvas.height = SKY_H;
+    this.skyP = new Painter(this.skyCanvas.getContext("2d")!);
+  }
+
+  /** 창밖 하늘 + 창으로 들어오는 빛 */
+  private drawWindow(now: number) {
+    this.sky = skyState();
+    const sp = this.skyP;
+    sp.ctx.globalCompositeOperation = "source-over";
+    sp.ctx.clearRect(0, 0, SKY_W, SKY_H);
+    drawSky(sp, this.sky, now);
+    sp.ctx.globalCompositeOperation = "destination-in";
+    sp.ctx.drawImage(this.mask, 0, 0);
+    sp.ctx.globalCompositeOperation = "source-over";
+    this.p.blit(this.skyCanvas, WINDOW.x, WINDOW.y);
+    this.p.blit(this.overlay, 0, 0);
+
+    const light = windowLight(this.sky);
+    if (light) {
+      const ctx = this.p.ctx;
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.moveTo(140, 74);
+      ctx.lineTo(180, 74);
+      ctx.lineTo(196, 104);
+      ctx.lineTo(124, 104);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 
   /** avatars: 나를 포함한 모든 사람. named: 이름표를 보여줄 다른 사람 */
   draw(avatars: Avatar[], me: Avatar, named: Avatar[] = []): Label[] {
     const p = this.p;
+    const now = performance.now();
     p.ctx.clearRect(0, 0, ROOM_W, ROOM_H);
     p.blit(this.bg, 0, 0);
+    this.drawWindow(now);
 
     if (this.marker) {
       const age = (performance.now() - this.marker.at) / 1000;
@@ -90,8 +133,13 @@ export class Scene {
     items.push({ y: PROPS.stand.y + 42, draw: () => newReleaseStand(p, PROPS.stand.x, PROPS.stand.y) });
     items.push({ y: PROPS.music.y + 28, draw: () => musicCorner(p, PROPS.music.x, PROPS.music.y) });
     items.push({ y: PROPS.plantL.y + 27, draw: () => tallPlant(p, PROPS.plantL.x, PROPS.plantL.y) });
-    items.push({ y: PROPS.plantR.y + 27, draw: () => tallPlant(p, PROPS.plantR.x, PROPS.plantR.y) });
-    items.push({ y: PROPS.cat.y + 8, draw: () => p.blit(cat(), PROPS.cat.x, PROPS.cat.y) });
+    if (this.xmas) {
+      items.push({ y: PROPS.plantR.y + 28, draw: () => drawTree(p, 302, PROPS.plantR.y + 28, now) });
+      items.push({ y: PROPS.cat.y + 8, draw: () => p.blit(catXmas(), PROPS.cat.x, PROPS.cat.y - 3) });
+    } else {
+      items.push({ y: PROPS.plantR.y + 27, draw: () => tallPlant(p, PROPS.plantR.x, PROPS.plantR.y) });
+      items.push({ y: PROPS.cat.y + 8, draw: () => p.blit(cat(), PROPS.cat.x, PROPS.cat.y) });
+    }
 
     for (const a of avatars) {
       if (a.seat) continue;
@@ -108,6 +156,7 @@ export class Scene {
     items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
 
     for (const t of TABLES) lampGlow(p, t.x + t.w / 2, t.y - 4);
+    if (this.xmas) drawGarlandLights(p, ROOM_W, now);
 
     // 말풍선: 잠깐 뜨는 표현이 상태보다 우선
     for (const a of avatars) {
@@ -118,7 +167,7 @@ export class Scene {
       if (a.seat?.side === "south") drawBubble(p, kind, head.x + 11, head.y + 6);
       else drawBubble(p, kind, head.x, head.y + 1);
     }
-    if (performance.now() < this.catEmoteUntil) drawBubble(p, "heart", PROPS.cat.x + 4, PROPS.cat.y);
+    if (now < this.catEmoteUntil) drawBubble(p, "heart", PROPS.cat.x + 4, PROPS.cat.y - (this.xmas ? 3 : 0));
 
     const label = (a: Avatar, isMe: boolean): Label => {
       const head = a.headTop();

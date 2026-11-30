@@ -85,6 +85,25 @@
         </div>
       </section>
 
+      <!-- 읽기 화면 (서가 작품) -->
+      <section id="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+        <div class="reader-bar">
+          <button type="button" id="reader-close" class="ghost">열람실로</button>
+          <div class="reader-size" role="group" aria-label="글자 크기">
+            <button type="button" id="font-down" class="ghost" aria-label="글자 작게">가−</button>
+            <button type="button" id="font-up" class="ghost" aria-label="글자 크게">가+</button>
+          </div>
+        </div>
+        <div id="reader-scroll">
+          <article class="reader-page">
+            <h2 id="reader-title"></h2>
+            <p id="reader-byline"></p>
+            <div id="reader-text"></div>
+            <footer id="reader-source"></footer>
+          </article>
+        </div>
+      </section>
+
       <!-- 아래에서 올라오는 시트 (타이머, 서가, 신간, 음악, 책 제목) -->
       <div id="sheet-backdrop" hidden></div>
       <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>

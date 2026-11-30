@@ -28,7 +28,7 @@ try {
 } catch {
   console.error("페이지가 준비되지 않았습니다.", errors.join("\n"));
 }
-for (const id of ["room", "sheet"]) {
+for (const id of ["room", "sheet", "sky"]) {
   await page.locator(`#${id}`).screenshot({ path: `shots/${id}.png` });
   console.log(`shots/${id}.png`);
 }

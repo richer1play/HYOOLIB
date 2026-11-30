@@ -1,0 +1,19 @@
+[
+  {"id": "jindallae", "title": "진달래꽃", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/진달래꽃"},
+  {"id": "eommaya", "title": "엄마야 누나야", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/엄마야 누나야"},
+  {"id": "sanyuhwa", "title": "산유화", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/산유화"},
+  {"id": "chohon", "title": "초혼", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/초혼"},
+  {"id": "nun", "title": "눈", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/눈", "winter": true},
+  {"id": "nun-jeonyeok", "title": "눈 오는 저녁", "author": "김소월", "life": "1902–1934", "year": 1925, "kind": "poem", "from": "시집 『진달래꽃』", "page": "진달래꽃 (시집)/눈 오는 저녁", "winter": true},
+  {"id": "seosi", "title": "서시", "author": "윤동주", "life": "1917–1945", "year": 1948, "kind": "poem", "from": "유고 시집 『하늘과 바람과 별과 시』", "page": "하늘과 바람과 별과 시 (1948년)/서시"},
+  {"id": "byeol", "title": "별 헤는 밤", "author": "윤동주", "life": "1917–1945", "year": 1948, "kind": "poem", "from": "유고 시집 『하늘과 바람과 별과 시』", "page": "하늘과 바람과 별과 시 (1948년)/별 헤는 밤"},
+  {"id": "jahwasang", "title": "자화상", "author": "윤동주", "life": "1917–1945", "year": 1948, "kind": "poem", "from": "유고 시집 『하늘과 바람과 별과 시』", "page": "하늘과 바람과 별과 시 (1948년)/자화상"},
+  {"id": "saeroun-gil", "title": "새로운 길", "author": "윤동주", "life": "1917–1945", "year": 1948, "kind": "poem", "from": "유고 시집 『하늘과 바람과 별과 시』", "page": "하늘과 바람과 별과 시 (1948년)/새로운 길"},
+  {"id": "nun-jido", "title": "눈 오는 지도", "author": "윤동주", "life": "1917–1945", "year": 1948, "kind": "poem", "from": "유고 시집 『하늘과 바람과 별과 시』", "page": "하늘과 바람과 별과 시 (1948년)/눈 오는 지도", "winter": true},
+  {"id": "nim", "title": "님의 침묵", "author": "한용운", "life": "1879–1944", "year": 1926, "kind": "poem", "from": "시집 『님의 침묵』", "page": "님의 침묵/님의 침묵"},
+  {"id": "unsu", "title": "운수 좋은 날", "author": "현진건", "life": "1900–1943", "year": 1924, "kind": "story", "from": "단편소설", "page": "운수 좋은 날", "winter": true},
+  {"id": "bombom", "title": "봄봄", "author": "김유정", "life": "1908–1937", "year": 1935, "kind": "story", "from": "단편소설", "page": "봄봄"},
+  {"id": "dongbaek", "title": "동백꽃", "author": "김유정", "life": "1908–1937", "year": 1936, "kind": "story", "from": "단편소설", "page": "동백꽃"},
+  {"id": "memil", "title": "메밀꽃 필 무렵", "author": "이효석", "life": "1907–1942", "year": 1936, "kind": "story", "from": "단편소설", "page": "메밀꽃 필 무렵"},
+  {"id": "nalgae", "title": "날개", "author": "이상", "life": "1910–1937", "year": 1936, "kind": "story", "from": "단편소설", "page": "날개"}
+]

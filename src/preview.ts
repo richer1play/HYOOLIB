@@ -10,6 +10,8 @@ import {
   chairBack, chairFront, cat,
 } from "./art/room";
 import { C } from "./art/palette";
+import { drawSky, SKY_W, SKY_H, type Weather } from "./art/sky";
+import { WINDOW, windowMask, windowOverlay } from "./art/room";
 
 const SCALE = 4;
 
@@ -184,10 +186,60 @@ function renderSheet() {
   });
 }
 
+/** 창밖 날씨 격자: 가로 = 시간대, 세로 = 날씨 */
+function renderSky() {
+  const S = 4;
+  const hours: [number, string][] = [[6.5, "새벽"], [12, "낮"], [18, "노을"], [22, "밤"]];
+  const weathers: [Weather, string][] = [["clear", "맑음"], ["cloudy", "흐림"], ["rain", "비"], ["snow", "눈"]];
+  const pad = 8;
+  const cellW = SKY_W + 6 + pad;
+  const cellH = SKY_H + 6 + pad;
+  const left = 34;
+  const top = 14;
+  const art = document.createElement("canvas");
+  art.width = left + hours.length * cellW;
+  art.height = top + weathers.length * cellH;
+  const p = new Painter(art.getContext("2d")!);
+  p.rect(0, 0, art.width, art.height, "#2a1e22");
+  const mask = windowMask();
+  const overlay = windowOverlay();
+  const tmp = document.createElement("canvas");
+  tmp.width = SKY_W;
+  tmp.height = SKY_H;
+  const tp = new Painter(tmp.getContext("2d")!);
+  weathers.forEach(([w], row) => {
+    hours.forEach(([h], col) => {
+      tp.ctx.globalCompositeOperation = "source-over";
+      tp.ctx.clearRect(0, 0, SKY_W, SKY_H);
+      drawSky(tp, { hour: h, weather: w, prev: w, mix: 1, whiteChristmas: false }, 23456);
+      tp.ctx.globalCompositeOperation = "destination-in";
+      tp.ctx.drawImage(mask, 0, 0);
+      tp.ctx.globalCompositeOperation = "source-over";
+      const x = left + col * cellW;
+      const y = top + row * cellH;
+      p.blit(tmp, x + 3, y);
+      p.ctx.drawImage(overlay, WINDOW.x - 3, WINDOW.y, WINDOW.w + 6, WINDOW.h + 4, x, y, WINDOW.w + 6, WINDOW.h + 4);
+    });
+  });
+  const view = document.getElementById("sky") as HTMLCanvasElement;
+  view.width = art.width * S;
+  view.height = art.height * S;
+  const ctx = view.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(art, 0, 0, view.width, view.height);
+  ctx.fillStyle = "#f6ecd6";
+  ctx.font = "24px Galmuri11";
+  ctx.textAlign = "center";
+  hours.forEach(([, label], col) => ctx.fillText(label, (left + col * cellW + 29) * S, 10 * S));
+  ctx.textAlign = "left";
+  weathers.forEach(([, label], row) => ctx.fillText(label, 4 * S, (top + row * cellH + 26) * S));
+}
+
 async function main() {
   await Promise.all(["20px Galmuri9", "24px Galmuri11", "32px Galmuri7"].map((f) => document.fonts.load(f, "가나다")));
   renderSheet();
   renderRoom();
+  renderSky();
   (window as unknown as { __ready: boolean }).__ready = true;
 }
 

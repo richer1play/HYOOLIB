@@ -2,6 +2,7 @@
 // 위쪽 72px 은 벽(서가·창문), 아래는 나무 바닥.
 
 import { Painter, seeded, sprite, bake } from "./pixel";
+import { drawGarland } from "./xmas";
 import { C, BOOK_COLORS } from "./palette";
 
 export { ROOM_W, ROOM_H, FLOOR_Y, TABLES, SEATS, PROPS, type Seat } from "../shared/layout";
@@ -92,10 +93,13 @@ function bookshelf(p: Painter, x: number, y: number, w: number, h: number, seed:
 
 // ── 창문 ────────────────────────────────────────────
 
-function windowArch(p: Painter, x: number, y: number, w: number, h: number) {
+/** 창문 위치·크기 (하늘 캔버스와 같은 크기) */
+export const WINDOW = { x: 134, y: 10, w: 52, h: 46 };
+
+function archTest(x: number, y: number, w: number, h: number) {
   const r = Math.floor(w / 2);
   const cx = x + r;
-  const inArch = (px: number, py: number, inset: number) => {
+  return (px: number, py: number, inset: number) => {
     if (py < y + r) {
       const dx = px - cx + 0.5;
       const dy = py - (y + r) + 0.5;
@@ -103,6 +107,32 @@ function windowArch(p: Painter, x: number, y: number, w: number, h: number) {
     }
     return px >= x + inset && px < x + w - inset && py < y + h - inset;
   };
+}
+
+/** 창유리 모양 (하늘을 이 모양으로 잘라 붙임) */
+export function windowMask(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = WINDOW.w;
+  c.height = WINDOW.h;
+  const p = new Painter(c.getContext("2d")!);
+  const inside = archTest(0, 0, WINDOW.w, WINDOW.h);
+  for (let y = 0; y < WINDOW.h; y++) for (let x = 0; x < WINDOW.w; x++) if (inside(x, y, 3)) p.px(x, y, "#000");
+  return c;
+}
+
+/** 창틀·창살·창턱 소품만 (하늘 없이) — 하늘 위에 덮어 그린다 */
+export function windowOverlay(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = ROOM_W;
+  c.height = ROOM_H;
+  windowArch(new Painter(c.getContext("2d")!), WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h, false);
+  return c;
+}
+
+function windowArch(p: Painter, x: number, y: number, w: number, h: number, withSky = true) {
+  const r = Math.floor(w / 2);
+  const cx = x + r;
+  const inArch = archTest(x, y, w, h);
   for (let py = y; py < y + h; py++) {
     for (let px = x; px < x + w; px++) {
       if (!inArch(px, py, 0)) continue;
@@ -110,22 +140,25 @@ function windowArch(p: Painter, x: number, y: number, w: number, h: number) {
         p.px(px, py, inArch(px, py, 1) ? C.wood : C.woodDark);
         continue;
       }
+      if (!withSky) continue;
       // 밤하늘 그라데이션 (4단계)
       const t = (py - y) / h;
       const sky = ["#1a2342", "#212d52", "#2a3863", "#344576"][Math.min(3, Math.floor(t * 4))];
       p.px(px, py, sky);
     }
   }
-  // 별
+  // 별 (하늘 없이 그릴 때는 건너뜀)
   const rnd = seeded(7);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; withSky && i < 14; i++) {
     const sx = x + 4 + Math.floor(rnd() * (w - 8));
     const sy = y + 4 + Math.floor(rnd() * (h - 12));
     if (inArch(sx, sy, 4)) p.px(sx, sy, rnd() < 0.3 ? C.white : C.star);
   }
   // 초승달
-  p.disc(cx + 9, y + 15, 5, C.moon);
-  p.disc(cx + 11, y + 13, 4, "#212d52");
+  if (withSky) {
+    p.disc(cx + 9, y + 15, 5, C.moon);
+    p.disc(cx + 11, y + 13, 4, "#212d52");
+  }
   // 창살
   p.rect(cx - 1, y + 3, 2, h - 6, C.wood);
   p.rect(x + 3, y + r + 6, w - 6, 2, C.wood);
@@ -377,13 +410,14 @@ const HYU = sprite("hyu", [
 // ── 방 전체 (캐릭터·책상 위 소품 제외) ────────────────
 
 /** 움직이지 않고 늘 캐릭터 뒤에 깔리는 배경: 벽, 서가, 창문, 바닥, 러그, 매트 */
-export function drawBackground(p: Painter) {
+export function drawBackground(p: Painter, opts: { xmas?: boolean } = {}) {
   wall(p);
   bookshelf(p, 6, 8, 116, 64, 11);
   bookshelf(p, 198, 8, 116, 64, 23);
   curtain(p, 126, 8, 54, false);
   curtain(p, 187, 8, 54, true);
-  windowArch(p, 134, 10, 52, 46);
+  windowArch(p, WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h);
+  if (opts.xmas) drawGarland(p, ROOM_W);
   // "휴" 명패
   p.rect(153, 60, 14, 10, C.brassDark);
   p.rect(154, 61, 12, 8, C.brass);

@@ -80,7 +80,24 @@ async function run(name, contextOptions) {
     timerRunning: window.__hyu.timer.running,
     sheet: document.getElementById("sheet-title").textContent,
   }));
-  console.log(name, JSON.stringify({ walking, ...state }));
+
+  // 6) 서가 누르기 → 「진달래꽃」 읽기 → 닫기
+  await page.keyboard.press("Escape");
+  await tapWorld(60, 40);
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "서가", null, { timeout: 10000 });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-5-shelf.png` });
+  await page.locator("#sheet .shelf-list button", { hasText: "진달래꽃" }).first().click();
+  await page.waitForFunction(() => document.querySelectorAll("#reader-text p").length > 2, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-6-reader.png` });
+  const reading = await page.evaluate(() => ({
+    title: document.getElementById("reader-title").textContent,
+    lines: document.getElementById("reader-text").innerText.split("\n").filter(Boolean).length,
+    source: document.getElementById("reader-source").textContent.includes("위키문헌"),
+  }));
+  await page.click("#reader-close");
+  await page.waitForFunction(() => document.getElementById("reader").hidden);
+  console.log(name, JSON.stringify({ walking, ...state, reading }));
   await ctx.close();
 }
 

@@ -20,6 +20,8 @@ export class Avatar {
   path: Point[] = [];
   seat: Seat | null = null;
   status: Status | null = null;
+  /** 서가에서 읽는 작품 id (읽기 상태일 때만) */
+  book: string | null = null;
   emote: { kind: Emote; until: number } | null = null;
   private walkT = 0;
   private arrival: Arrival = null;
@@ -98,6 +100,7 @@ export class Avatar {
     this.y = a.y;
     this.seat = null;
     this.status = null;
+    this.book = null;
   }
 
   showEmote(kind: Emote, ms = 2500) {

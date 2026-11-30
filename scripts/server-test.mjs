@@ -69,6 +69,11 @@ const taken = await b.next((m) => m.t === "seatTaken");
 ok(taken?.seat === "t1n2", "이미 앉은 자리는 '자리 있음' 응답");
 a.send({ t: "status", s: "studying" });
 ok((await b.next((m) => m.t === "status"))?.s === "studying", "상태 바꾸면 알림");
+a.send({ t: "status", s: "reading", book: "jindallae" });
+const rd = await b.next((m) => m.t === "status");
+ok(rd?.s === "reading" && rd.book === "jindallae", "서가 작품을 읽으면 작품 id 도 전달");
+a.send({ t: "status", s: "reading", book: "아무 책" });
+ok((await b.next((m) => m.t === "status", 800)) === null, "목록에 없는 작품 id 는 무시");
 
 // 3) 손 흔들기 / 차 건네기 + 빈도 제한
 b.send({ t: "emote", k: "tea", to: wa.id });

@@ -20,11 +20,32 @@ export interface Label {
   me: boolean;
 }
 
+/** 턴테이블 판 위 반짝이가 돈다 (33rpm 느낌) */
+function turntableSpin(p: Painter, x: number, y: number, now: number) {
+  const a = (now / 1000) * Math.PI * 2 * 0.55;
+  p.px(Math.round(x + 15.5 + Math.cos(a) * 5), Math.round(y + 3.5 + Math.sin(a) * 2), "#c0c0c8");
+}
+
+const NOTE = ["..oo", "..o.", "..o.", "ooo.", "oo.."];
+/** 음표 세 개가 번갈아 흔들리며 떠오름 */
+function floatingNotes(p: Painter, x: number, y: number, now: number) {
+  for (let i = 0; i < 3; i++) {
+    const t = ((now / 2600 + i / 3) % 1 + 1) % 1;
+    const nx = Math.round(x - 6 + i * 5 + Math.sin(t * 6 + i) * 2);
+    const ny = Math.round(y - t * 26);
+    const alpha = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+    const c = `rgba(255, 217, 140, ${alpha.toFixed(2)})`;
+    NOTE.forEach((row, ry) => [...row].forEach((ch, rx) => ch === "o" && p.px(nx + rx, ny + ry, c)));
+  }
+}
+
 export class Scene {
   readonly canvas = document.createElement("canvas");
   private p: Painter;
   private bg = document.createElement("canvas");
   catEmoteUntil = 0;
+  /** 음악이 흐르는 중 (턴테이블 움직임) */
+  musicOn = false;
   /** 바닥을 눌렀을 때 잠깐 보이는 표시 */
   marker: { x: number; y: number; at: number } | null = null;
 
@@ -131,7 +152,13 @@ export class Scene {
     });
 
     items.push({ y: PROPS.stand.y + 42, draw: () => newReleaseStand(p, PROPS.stand.x, PROPS.stand.y) });
-    items.push({ y: PROPS.music.y + 28, draw: () => musicCorner(p, PROPS.music.x, PROPS.music.y) });
+    items.push({
+      y: PROPS.music.y + 28,
+      draw: () => {
+        musicCorner(p, PROPS.music.x, PROPS.music.y);
+        if (this.musicOn) turntableSpin(p, PROPS.music.x, PROPS.music.y, now);
+      },
+    });
     items.push({ y: PROPS.plantL.y + 27, draw: () => tallPlant(p, PROPS.plantL.x, PROPS.plantL.y) });
     if (this.xmas) {
       items.push({ y: PROPS.plantR.y + 28, draw: () => drawTree(p, 302, PROPS.plantR.y + 28, now) });
@@ -157,6 +184,7 @@ export class Scene {
 
     for (const t of TABLES) lampGlow(p, t.x + t.w / 2, t.y - 4);
     if (this.xmas) drawGarlandLights(p, ROOM_W, now);
+    if (this.musicOn) floatingNotes(p, PROPS.music.x + 38, PROPS.music.y - 4, now);
 
     // 말풍선: 잠깐 뜨는 표현이 상태보다 우선
     for (const a of avatars) {

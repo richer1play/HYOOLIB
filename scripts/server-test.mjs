@@ -114,5 +114,9 @@ for (let i = 0; i < 60; i++) spam.send({ t: "move", x: 100, y: 150 });
 ok((await spam.closed) === 4008, "10초에 40개 넘게 보내면 연결 종료");
 
 full.forEach((p) => p.ws.close());
+
+// 8) 인사 없이 자리만 차지하는 연결은 15초 뒤 정리
+const silent = await open(room + 1);
+ok((await silent.closed) === 4002, "인사 없이 15초 지나면 연결 정리");
 console.log(failed ? `\n${failed}개 실패` : "\n서버 규칙 시험 모두 통과");
 process.exit(failed ? 1 : 0);

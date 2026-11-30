@@ -44,7 +44,7 @@ export class View {
     const viewH = this.canvas.height / this.scale;
     const goalX = viewW >= ROOM_W ? 0 : clamp(target.x - viewW / 2, 0, ROOM_W - viewW);
     const goalY = viewH >= ROOM_H ? 0 : clamp(target.y - 10 - viewH / 2, 0, ROOM_H - viewH);
-    const k = Math.min(1, dt * 6);
+    const k = Math.min(1, dt * 10); // 빨리 걸어도 카메라가 뒤처지지 않게
     this.camX += (goalX - this.camX) * k;
     this.camY += (goalY - this.camY) * k;
     this.offX = viewW >= ROOM_W ? Math.floor((this.canvas.width - ROOM_W * this.scale) / 2) : 0;

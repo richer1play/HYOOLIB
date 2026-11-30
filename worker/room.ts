@@ -14,7 +14,10 @@ interface Conn {
   win: number; // 빈도 제한 창 시작 시각
   n: number; // 창 안에서 받은 메시지 수
   lastEmote: number;
+  opened: number; // 연결된 시각
 }
+
+const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
 
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 40; // 10초에 40개 넘게 보내면 연결을 끊는다
@@ -37,8 +40,10 @@ export class Room extends DurableObject<Env> {
       server.close(4001, "full");
       return new Response(null, { status: 101, webSocket: client });
     }
-    const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0 };
+    const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0, opened: Date.now() };
     server.serializeAttachment(conn);
+    // 인사 없는 연결 정리 예약 (이미 예약돼 있으면 그대로)
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + HELLO_TIMEOUT_MS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -117,6 +122,24 @@ export class Room extends DurableObject<Env> {
       case "hello":
         break; // 이미 들어와 있음
     }
+  }
+
+  /** 인사 없이 15초 넘게 붙어 있는 연결을 닫는다. 아직 기다리는 연결이 있으면 다시 예약 */
+  async alarm() {
+    const now = Date.now();
+    let waiting = false;
+    for (const ws of this.ctx.getWebSockets()) {
+      const c = ws.deserializeAttachment() as Conn | null;
+      if (!c || c.peer) continue;
+      if (now - c.opened >= HELLO_TIMEOUT_MS) {
+        try {
+          ws.close(4002, "no hello");
+        } catch {
+          /* 이미 닫힘 */
+        }
+      } else waiting = true;
+    }
+    if (waiting) await this.ctx.storage.setAlarm(now + HELLO_TIMEOUT_MS);
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string) {

@@ -84,9 +84,12 @@ button {
 
 .chips { display: flex; gap: 6px; }
 /* 좁은 화면에서는 "오늘 N분" 을 타이머 시트 안에서만 보여 준다 */
+.place { white-space: nowrap; }
 @media (max-width: 480px) {
   #today { display: none; }
   #hud { padding: 10px 12px; }
+  .logo { display: none; } /* 이름은 입장 화면에서 봤으니 좁은 화면에선 열람실 번호만 */
+  .chip-label { display: none; } /* 음악 버튼은 ♫ 만 */
 }
 
 .chip {
@@ -367,6 +370,12 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 .row { display: flex; gap: 6px; }
 .row > * { flex: 1; }
 .row .primary { margin: 0; padding: 8px; }
+
+/* 음악 시트 */
+.volume { display: flex; align-items: center; gap: 10px; }
+.volume input { flex: 1; accent-color: var(--lamp); }
+.check { display: flex; align-items: center; gap: 8px; color: var(--moon); }
+.check input { accent-color: var(--lamp); width: 18px; height: 18px; }
 
 /* 사람 시트 */
 .person-status { color: var(--moon); }

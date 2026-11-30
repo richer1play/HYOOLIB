@@ -5,7 +5,7 @@ import type { Emote, Status } from "../art/icons";
 import { findPath, type Point } from "./path";
 import { seatApproach, seatSpritePos, SPAWN, type Seat, type Spot } from "./world";
 
-const SPEED = 44; // px/초
+const SPEED = 100; // px/초 — 방 끝에서 끝까지 약 3초 (답답하지 않게)
 const WALK_CYCLE: Frame[] = [1, 0, 2, 0];
 
 type Facing = "front" | "back" | "left" | "right";
@@ -147,7 +147,7 @@ export class Avatar {
 
   /** 지금 그릴 그림과 왼쪽 위 좌표 (서 있을 때. 앉은 모습은 scene 이 책상과 함께 그림) */
   standingSprite(): { img: HTMLCanvasElement; x: number; y: number } {
-    const frame: Frame = this.moving ? WALK_CYCLE[Math.floor(this.walkT * 7) % 4] : 0;
+    const frame: Frame = this.moving ? WALK_CYCLE[Math.floor(this.walkT * 13) % 4] : 0;
     const pose = this.facing === "left" || this.facing === "right" ? "side" : this.facing;
     const img = minimi(this.variant, pose, this.facing === "left", frame);
     return { img, x: Math.round(this.x - 8), y: Math.round(this.y - 20) };

@@ -13,6 +13,7 @@ import { seatAt, spotAt, SEATS, SPAWN, type Spot } from "./game/world";
 import { Net } from "./net/client";
 import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
+import { LofiPlayer } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
 import type { EmoteId, PeerState, ServerMsg, StatusId } from "./shared/protocol";
 import { randomNickname } from "./state/names";
@@ -87,6 +88,32 @@ const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
 let bookTitle = ""; // 가져온 책 제목 (내 화면에만)
 const reader = new Reader();
+const music = new LofiPlayer();
+const MUSIC_KEY = "hyu.music.v1";
+const musicPrefs = (() => {
+  try {
+    return { volume: 0.6, rain: true, ...JSON.parse(localStorage.getItem(MUSIC_KEY) ?? "{}") } as { volume: number; rain: boolean };
+  } catch {
+    return { volume: 0.6, rain: true };
+  }
+})();
+music.setVolume(musicPrefs.volume);
+const saveMusicPrefs = () => {
+  try {
+    localStorage.setItem(MUSIC_KEY, JSON.stringify(musicPrefs));
+  } catch {
+    /* 저장 불가 */
+  }
+};
+function syncMusicChip() {
+  const chip = $("#music-chip");
+  chip.replaceChildren("♫", Object.assign(document.createElement("span"), { className: "chip-label", textContent: music.playing ? " 재생 중" : " 음악" }));
+  chip.setAttribute("aria-label", music.playing ? "음악 멈추기" : "음악 틀기");
+  chip.classList.toggle("running", music.playing);
+  chip.setAttribute("aria-pressed", String(music.playing));
+  const btn = document.getElementById("m-toggle");
+  if (btn) btn.textContent = music.playing ? "음악 멈추기" : "음악 틀기";
+}
 /** 서가 작품 읽기 (열람실에 들어가면 앉은 상태와 연결됨) */
 let readBook: (id: string) => void = (id) => void reader.open(id);
 /** 이름표와 행동 시트를 띄운 다른 사람 */
@@ -346,6 +373,14 @@ function startRoom() {
     if (sheetKind === "timer") updateTimerSheet();
   };
   $("#timer-chip").addEventListener("click", () => openTimer());
+  $("#music-chip").addEventListener("click", async () => {
+    await music.toggle();
+    syncMusicChip();
+  });
+  syncMusicChip();
+  window.setTimeout(() => {
+    if (!music.playing && !sheetKind) toast("위쪽 ♫ 음악을 누르면 lofi 음악이 흘러요.");
+  }, 3500);
 
   // 오늘 머문 시간 (화면을 보고 있을 때만)
   setInterval(() => {
@@ -367,6 +402,8 @@ function startRoom() {
       syncDock(me);
     }
     timer.tick();
+    scene.musicOn = music.playing;
+    music.setRain(musicPrefs.rain && scene.sky.weather === "rain" && scene.sky.mix > 0.5);
     view.follow({ x: me.x, y: me.y }, dt);
     const named = selectedPeer && peers.has(selectedPeer.id) ? [selectedPeer] : [];
     const labels = scene.draw([me, ...peers.values()], me, named);
@@ -382,7 +419,7 @@ function startRoom() {
   };
   requestAnimationFrame(frame);
   // 테스트·디버깅용 손잡이
-  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer };
+  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer, music };
 }
 
 function syncDock(me: Avatar) {
@@ -463,7 +500,7 @@ function openSpot(spot: Spot, scene: Scene) {
       openShelf();
       break;
     case "music":
-      openSheet("music", "음악 코너", `<p>휴앤서관에 흐를 음악을 만들고 있어요. 다음에 오면 들을 수 있을 거예요.</p>`);
+      openMusic();
       break;
     case "cat":
       scene.catEmoteUntil = performance.now() + 2500;
@@ -552,6 +589,37 @@ function askBookTitle() {
   };
   $("#book-save").addEventListener("click", save);
   input.addEventListener("keydown", (e) => e.key === "Enter" && save());
+}
+
+function openMusic() {
+  openSheet(
+    "music",
+    "음악 코너",
+    `<p>휴앤서관 라디오: 지금 이 자리에서 만들어지는 chill lofi예요. 같은 곡이 똑같이 반복되지 않아요.</p>
+     <div class="row"><button type="button" class="primary" id="m-toggle"></button></div>
+     <label class="volume">음량 <input type="range" id="m-volume" min="0" max="100" step="5" /></label>
+     <label class="check"><input type="checkbox" id="m-rain" /> 창밖에 비가 오면 빗소리도 함께</label>
+     <p class="soon">코드로 작곡·연주하는 음악이라 저작권 걱정이 없어요.</p>`,
+  );
+  syncMusicChip();
+  const vol = $<HTMLInputElement>("#m-volume");
+  vol.value = String(Math.round(musicPrefs.volume * 100));
+  vol.addEventListener("input", () => {
+    musicPrefs.volume = Number(vol.value) / 100;
+    music.setVolume(musicPrefs.volume);
+    saveMusicPrefs();
+  });
+  const rain = $<HTMLInputElement>("#m-rain");
+  rain.checked = musicPrefs.rain;
+  rain.addEventListener("change", () => {
+    musicPrefs.rain = rain.checked;
+    saveMusicPrefs();
+  });
+  $("#m-toggle").addEventListener("click", async () => {
+    await music.toggle();
+    syncMusicChip();
+  });
+  $("#m-toggle").focus();
 }
 
 function openTimer() {

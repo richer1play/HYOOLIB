@@ -42,8 +42,8 @@ async function run(name, contextOptions) {
   };
 
   // 1) 바닥 누르기 → 걸어감
-  await tapWorld(150, 160);
-  await page.waitForTimeout(300);
+  await tapWorld(110, 166); // 휴대폰 화면에서도 보이는 곳
+  await page.waitForTimeout(150);
   const walking = await page.evaluate(() => window.__hyu.me.moving);
   await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 8000 });
 
@@ -97,6 +97,17 @@ async function run(name, contextOptions) {
   }));
   await page.click("#reader-close");
   await page.waitForFunction(() => document.getElementById("reader").hidden);
+
+  // 7) 음악 켜기 → 턴테이블 쪽으로 가서 화면 저장 → 끄기
+  await page.click("#music-chip");
+  await page.waitForFunction(() => window.__hyu.music.playing, null, { timeout: 5000 });
+  await tapWorld(250, 172);
+  await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-7-music.png` });
+  const musicOk = await page.evaluate(() => document.getElementById("music-chip").getAttribute("aria-label"));
+  await page.click("#music-chip");
+  reading.music = musicOk;
   console.log(name, JSON.stringify({ walking, ...state, reading }));
   await ctx.close();
 }

@@ -28,6 +28,7 @@ src/art/                픽셀 그림 (pixel, palette, minimi, icons, room)
   xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌, path 길찾기, avatar 한 사람, scene 그리기, view 카메라)
 src/state/              브라우저 저장, 집중 타이머, 종소리, 계절(season.ts)
+src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
 src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
 worker/index.ts         Cloudflare Worker: /ws 만 처리, 나머지는 정적 파일
@@ -46,6 +47,8 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 진열대
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 정원 초과(17번째 → 다음 열람실)
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
+- `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
+- `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
 - `python3 scripts/fetch-books.py` — 서가 작품 원문 받기 (catalog.json 에 추가한 것만)
 - `node scripts/server-test.mjs` — `dev:full` 켠 상태에서 서버 규칙 시험 (이름 검사, 좌석, 빈도 제한 등)
 - `npm run shot:live` / `SITE_URL=https://hyoolib.richer1play.workers.dev node scripts/multi-shot.mjs` — 실제 사이트 점검

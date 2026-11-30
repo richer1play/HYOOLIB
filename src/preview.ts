@@ -10,6 +10,7 @@ import {
   chairBack, chairFront, cat,
 } from "./art/room";
 import { C } from "./art/palette";
+import { renderPreviewWav } from "./audio/lofi";
 import { drawSky, SKY_W, SKY_H, type Weather } from "./art/sky";
 import { WINDOW, windowMask, windowOverlay } from "./art/room";
 
@@ -119,6 +120,7 @@ function renderRoom() {
   art.height = ROOM_H;
   const p = new Painter(art.getContext("2d")!);
   const labels = drawScene(p);
+  (window as unknown as { __roomArt: HTMLCanvasElement }).__roomArt = art; // 공유 이미지용 (이름표 없는 원본)
 
   const view = document.getElementById("room") as HTMLCanvasElement;
   view.width = ROOM_W * SCALE;
@@ -234,6 +236,14 @@ function renderSky() {
   ctx.textAlign = "left";
   weathers.forEach(([, label], row) => ctx.fillText(label, 4 * S, (top + row * cellH + 26) * S));
 }
+
+// 개발용: lofi 미리듣기 파일 만들기 (scripts/lofi-preview.mjs 가 부름)
+(window as unknown as { renderLofi: unknown }).renderLofi = async (seconds: number) => {
+  const bytes = await renderPreviewWav(seconds);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
 
 async function main() {
   await Promise.all(["20px Galmuri9", "24px Galmuri11", "32px Galmuri7"].map((f) => document.fonts.load(f, "가나다")));

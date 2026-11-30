@@ -133,3 +133,15 @@
 
 처음엔 108염주를 본떠 "책장 108장 넘기기"를 만들었으나, 의미 없는 반복이라 필사로 바꿨다(2026-11-30).
 "책 한 권 기증"은 실제 책을 보내는 것으로 오해하기 쉬워 "후원하기"로 바꿨다.
+
+## 주소(도메인) 줄이기 — 무료 방법 (2026-11-30 조사)
+
+지금: `hyoolib.richer1play.workers.dev` (31자). 주소 모양은 `<Worker 이름>.<계정 하위 도메인>.workers.dev`.
+
+1. **계정 하위 도메인 바꾸기 (추천, 공식·무료·즉시)** — 대시보드 Workers & Pages → "Your subdomain" 옆 **Change**.
+   예: `hyu` 로 바꾸면 `hyoolib.hyu.workers.dev` (23자). 이 계정의 모든 Worker 주소가 함께 바뀌고 예전 주소는 더 이상 안 열린다.
+   바꾼 뒤 index.html 의 og:image 주소, CLAUDE.md, package.json(shot:live)을 새 주소로 고친다.
+2. **무료 도메인 + Cloudflare 연결** — DigitalPlat FreeDomain(`*.qzz.io`, `*.dpdns.org` 등, 예: `hyoolib.qzz.io`)에서 받아
+   네임서버를 Cloudflare 로 옮기고 Worker 의 Custom Domain 으로 붙인다. 짧지만 무료 서비스라 갑자기 중단될 위험이 있다
+   (같은 곳의 `us.kg` 는 남용 문제로 신규 등록이 막힘). eu.org 는 승인에 몇 주~몇 달, 최근 신규 접수가 멈췄다는 말도 있다.
+3. (참고, 유료) `.com` 은 Cloudflare Registrar 에서 원가(연 1만 원대), `.kr` 은 연 1~2만 원대.

@@ -113,7 +113,10 @@ export class Scene {
     for (const a of avatars) {
       const head = a.headTop();
       const kind = a.emote?.kind ?? (a.seat ? a.status : null);
-      if (kind) drawBubble(p, kind, head.x, head.y + 1);
+      if (!kind) continue;
+      // 맞은편(남쪽) 자리는 말풍선이 정면 자리 사람을 가리지 않게 머리 옆으로
+      if (a.seat?.side === "south") drawBubble(p, kind, head.x + 11, head.y + 6);
+      else drawBubble(p, kind, head.x, head.y + 1);
     }
     if (performance.now() < this.catEmoteUntil) drawBubble(p, "heart", PROPS.cat.x + 4, PROPS.cat.y);
 

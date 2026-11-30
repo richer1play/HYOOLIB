@@ -424,7 +424,10 @@ export class LofiPlayer {
 
   private tick() {
     if (!this.ctx || !this.engine) return;
-    while (this.nextBarAt < this.ctx.currentTime + 0.5) {
+    // 다른 탭을 보면 브라우저가 타이머를 1초 이상 늦추므로 넉넉히 미리 예약하고,
+    // 그래도 늦었으면 밀린 마디를 한꺼번에 몰아 치지 않고 건너뛴다
+    if (this.nextBarAt < this.ctx.currentTime) this.nextBarAt = this.ctx.currentTime + 0.05;
+    while (this.nextBarAt < this.ctx.currentTime + 2) {
       this.engine.scheduleBar(this.bar++, this.nextBarAt);
       this.nextBarAt += BAR;
     }

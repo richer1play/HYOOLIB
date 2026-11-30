@@ -466,7 +466,7 @@ export function catHD(p: Px, xmas: boolean) {
   }
 }
 
-/** 기증함 (입구 오른쪽) */
+/** 후원함 (입구 오른쪽) */
 export function donationBoxHD(p: Px) {
   const x = A(PROPS.donate.x);
   const y = A(PROPS.donate.y);
@@ -477,9 +477,15 @@ export function donationBoxHD(p: Px) {
   p.rect(x + 1, y + 1, 20, 11, K.woodL);
   p.hline(x + 1, y + 1, 20, K.woodH);
   p.rect(x + 6, y + 3, 10, 2, K.woodD); // 넣는 구멍
-  p.rect(x + 7, y + 7, 8, 4, "#f6ecd6");
-  p.hline(x + 8, y + 8, 6, "#9c3c34"); // 작은 책 그림
-  p.hline(x + 8, y + 9, 6, "#36557f");
+  p.rect(x + 6, y + 6, 10, 6, "#f6ecd6");
+  // 작은 하트
+  p.px(x + 8, y + 7, "#c9504a");
+  p.px(x + 9, y + 7, "#c9504a");
+  p.px(x + 12, y + 7, "#c9504a");
+  p.px(x + 13, y + 7, "#c9504a");
+  p.hline(x + 8, y + 8, 6, "#c9504a");
+  p.hline(x + 9, y + 9, 4, "#c9504a");
+  p.hline(x + 10, y + 10, 2, "#c9504a");
 }
 
 // ── 밤 조명 지도 ─────────────────────────────────────

@@ -129,7 +129,7 @@ await A.page.screenshot({ path: `shots/${PREFIX}-A-together.png` });
 await B.page.screenshot({ path: `shots/${PREFIX}-B-together.png` });
 ok(true, "B 가 맞은편에 앉은 모습이 A 화면에 보임");
 
-// 안내 데스크: 열람실 목록에 두 사람, 오늘 발걸음, 함께 넘긴 책장
+// 안내 데스크: 열람실 목록에 두 사람, 오늘 발걸음, 함께 옮겨 적은 줄
 // /api/rooms 는 10초 동안 같은 답을 돌려주므로 매번 10초 넘게 기다렸다가 읽는다
 const lobby = async () => {
   await A.page.waitForTimeout(10_500);
@@ -138,15 +138,22 @@ const lobby = async () => {
 const lob1 = await lobby();
 ok(lob1.rooms.some((r) => r.n === roomA && r.count >= 2), `열람실 목록: 제${roomA}열람실 ${lob1.rooms.find((r) => r.n === roomA)?.count}명`);
 ok(lob1.today.visits >= 2, `오늘 발걸음 ${lob1.today.visits}`);
-await A.page.click("#flip-btn");
-for (let i = 0; i < 3; i++) {
-  await A.page.click("#ritual-book-btn");
-  await A.page.waitForTimeout(320);
+// A(앉아 있음)가 필사를 열면 B 화면에 '필사' 말풍선과 시 제목이 전달됨
+await A.page.click("#copy-btn");
+await A.page.waitForFunction(() => window.__hyu.copy.currentText(), null, { timeout: 8000 });
+const poemId = await A.page.evaluate(() => document.getElementById("copy-poem").value);
+await B.page.waitForFunction(([id, poem]) => window.__hyu.peers.get(id)?.status === "writing" && window.__hyu.peers.get(id)?.book === poem, [aId, poemId], { timeout: 5000 });
+ok(true, `B 화면에서 A 가 '필사' 중 (${poemId})`);
+for (let i = 0; i < 2; i++) {
+  const line = await A.page.evaluate(() => window.__hyu.copy.currentText());
+  await A.page.keyboard.type(line, { delay: 5 });
+  await A.page.waitForFunction((l) => window.__hyu.copy.currentText() !== l, line, { timeout: 3000 });
 }
-await A.page.keyboard.press("Escape"); // 닫으면 넘긴 수를 보냄
-await A.page.waitForTimeout(600);
+await A.page.keyboard.press("Escape");
+await B.page.waitForFunction((id) => window.__hyu.peers.get(id)?.status === "reading", aId, { timeout: 5000 });
+ok(true, "필사를 닫으면 A 가 원래 상태(읽기)로 돌아감");
 const lob2 = await lobby();
-ok(lob2.today.flips - lob1.today.flips === 3, `함께 넘긴 책장이 3장 늘어남 (${lob1.today.flips} → ${lob2.today.flips})`);
+ok(lob2.today.lines - lob1.today.lines === 2, `함께 옮겨 적은 줄이 2줄 늘어남 (${lob1.today.lines} → ${lob2.today.lines})`);
 await A.page.click("#room-name");
 await A.page.waitForFunction(() => document.querySelectorAll("#room-list button").length >= 2, null, { timeout: 8000 });
 const roomList = await A.page.textContent("#room-list");

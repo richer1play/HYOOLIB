@@ -3,7 +3,7 @@
 import { sprite, bake, Painter, type Sprite } from "./pixel";
 import { C } from "./palette";
 
-export type Status = "reading" | "studying" | "music" | "tea";
+export type Status = "reading" | "studying" | "music" | "tea" | "writing";
 export type Emote = Status | "heart" | "wave";
 
 const ICONS: Record<Emote, Sprite> = {
@@ -52,6 +52,15 @@ const ICONS: Record<Emote, Sprite> = {
     "oRRo.oRRo",
     ".oo...oo.",
   ]),
+  writing: sprite("icon-writing", [
+    "......oo.",
+    "ooooooPo.",
+    "onnnoyyo.",
+    "oNNoyyoN.",
+    "onnokooo.",
+    "oNNNNNNo.",
+    "oooooooo.",
+  ]),
   tea: sprite("icon-tea", [
     "...q.q...",
     "..q.q....",
@@ -64,17 +73,8 @@ const ICONS: Record<Emote, Sprite> = {
 };
 
 /** 하단 독 버튼 그림 (9x7) */
-export type UiIcon = "flip" | "photo";
+export type UiIcon = "photo";
 const UI_ICONS: Record<UiIcon, Sprite> = {
-  flip: sprite("icon-flip", [
-    ".....o...",
-    "....ono..",
-    "....onno.",
-    ".oooonnno",
-    "onnnonnno",
-    "onNnoNNNo",
-    "ooooooooo",
-  ]),
   photo: sprite("icon-photo", [
     "..ooo....",
     "ooooooooo",

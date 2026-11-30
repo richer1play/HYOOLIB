@@ -35,7 +35,7 @@ export const PROPS = {
   plantL: { x: 4, y: 76 },
   plantR: { x: 300, y: 76 },
   cat: { x: 196, y: 152 },
-  donate: { x: 188, y: 172 }, // 기증함 (입구 오른쪽)
+  donate: { x: 188, y: 172 }, // 후원함 (입구 오른쪽)
 };
 
 /** 입장 위치 (입구 매트) */

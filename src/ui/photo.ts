@@ -30,7 +30,48 @@ export function makePhoto(art: HTMLCanvasElement, caption: string): Promise<Blob
   return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("사진을 만들지 못했어요"))), "image/png"));
 }
 
-export function photoFileName(d = new Date()): string {
+export function photoFileName(d = new Date(), kind = ""): string {
   const p = (n: number) => String(n).padStart(2, "0");
-  return `hyoolib-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+  return `hyoolib${kind ? "-" + kind : ""}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+}
+
+/** 필사 노트: 공책 한 장에 옮겨 적은 시, 날짜, 휴앤서관 */
+export function makeCopyNote(title: string, author: string, lines: { text: string; gap: boolean }[], d = new Date()): Promise<Blob> {
+  const LH = 40;
+  const LEFT = 88;
+  const probe = document.createElement("canvas").getContext("2d")!;
+  probe.font = "24px Galmuri11";
+  const widest = Math.max(...lines.map((l) => probe.measureText(l.text).width), probe.measureText(title).width * 1.5);
+  const W = Math.max(720, Math.ceil(widest) + LEFT + 48);
+  const gaps = lines.filter((l) => l.gap).length;
+  const H = 152 + (lines.length + gaps) * LH + 128;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fbf3e0";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#e6d6b4";
+  for (let y = 112 + LH; y < H - 96; y += LH) ctx.fillRect(24, y, W - 48, 2);
+  ctx.fillStyle = "#e8b4a8";
+  ctx.fillRect(LEFT - 20, 0, 3, H);
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#3a2b2f";
+  ctx.font = "36px Galmuri11";
+  ctx.fillText(title, LEFT, 72);
+  ctx.font = "24px Galmuri11";
+  ctx.fillStyle = "#8a6a5a";
+  ctx.fillText(author, LEFT, 108);
+  ctx.fillStyle = "#3a2b2f";
+  let y = 112 + LH;
+  for (const l of lines) {
+    if (l.gap) y += LH;
+    ctx.fillText(l.text, LEFT, y + LH - 10);
+    y += LH;
+  }
+  ctx.fillStyle = "#8a6a5a";
+  ctx.fillText(`${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 · 휴앤서관에서 옮겨 적음`, LEFT, H - 56);
+  ctx.fillStyle = "#b9a582";
+  ctx.fillText(location.host, LEFT, H - 22);
+  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("노트를 만들지 못했어요"))), "image/png"));
 }

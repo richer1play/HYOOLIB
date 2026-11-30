@@ -1,6 +1,7 @@
 // 읽기 화면: 서가 작품 본문을 종이 위에 보여 준다.
 // 본문은 오래 읽어도 편하도록 기기에 있는 명조체(내려받는 글꼴 없음), 글자 크기 조절, 읽던 곳 기억.
 
+import { setModal } from "./inert";
 import { bookById, type Book } from "../shared/catalog";
 
 const POS_KEY = "hyu.read.v1"; // { [id]: 0~1 }
@@ -73,6 +74,7 @@ export class Reader {
     body.className = book.kind === "poem" ? "poem" : "story";
     $("reader-source").replaceChildren();
     this.el.hidden = false;
+    setModal("reader", true);
     this.onOpen(book);
 
     let data: BookFile;
@@ -128,6 +130,7 @@ export class Reader {
     if (this.el.hidden) return;
     this.remember();
     this.el.hidden = true;
+    setModal("reader", false);
     this.current = null;
     this.onClose();
     this.lastFocus?.focus();

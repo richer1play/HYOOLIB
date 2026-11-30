@@ -15,7 +15,7 @@ interface Conn {
   n: number; // 창 안에서 받은 메시지 수
   lastEmote: number;
   opened: number; // 연결된 시각
-  flips?: number; // 빈도 제한 창 안에서 받은 책장 수
+  lines?: number; // 빈도 제한 창 안에서 받은 필사 줄 수
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
@@ -24,7 +24,7 @@ const LOBBY_EVERY_MS = 10 * 60_000; // 사람이 있는 동안 안내 데스크�
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 40; // 10초에 40개 넘게 보내면 연결을 끊는다
 const EMOTE_GAP_MS = 1500; // 손 흔들기·차 건네기는 1.5초에 한 번
-const FLIPS_MAX = 60; // 10초에 넘길 수 있는 책장 (손으로 넘기는 빠르기보다 넉넉히). 넘는 건 세지 않음
+const LINES_MAX = 6; // 10초에 셀 수 있는 필사 줄 (손으로 쓰는 빠르기보다 넉넉히). 넘는 건 세지 않음
 
 export class Room extends DurableObject<Env> {
   // 안내 데스크로 가는 길은 하나만 써서 알림이 보낸 순서대로 도착하게 한다
@@ -65,7 +65,7 @@ export class Room extends DurableObject<Env> {
     if (now - c.win > RATE_WINDOW_MS) {
       c.win = now;
       c.n = 0;
-      c.flips = 0;
+      c.lines = 0;
     }
     if (++c.n > RATE_MAX) return this.kick(ws, "too many messages");
 
@@ -131,13 +131,11 @@ export class Room extends DurableObject<Env> {
         c.lastEmote = now;
         this.broadcast({ t: "emote", id: p.id, k: m.k, ...(m.to ? { to: m.to } : {}) }, ws);
         break;
-      case "flip": {
-        const n = Math.min(m.n, FLIPS_MAX - (c.flips ?? 0));
-        if (n <= 0) break;
-        c.flips = (c.flips ?? 0) + n;
-        this.ctx.waitUntil(this.lobby.addFlips(n).catch(() => {}));
+      case "line":
+        if ((c.lines ?? 0) >= LINES_MAX) break;
+        c.lines = (c.lines ?? 0) + 1;
+        this.ctx.waitUntil(this.lobby.addLine().catch(() => {}));
         break;
-      }
       case "hello":
         break; // 이미 들어와 있음
     }

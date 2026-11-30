@@ -9,7 +9,9 @@ import { CATALOG_IDS } from "./catalog";
 export const ROOM_CAPACITY = 16;
 export const MAX_ROOMS = 50;
 
-export const STATUSES = ["reading", "studying", "music", "tea"] as const;
+export const STATUSES = ["reading", "studying", "music", "tea", "writing"] as const;
+/** 작품 id 를 함께 보내는 상태 (읽기, 필사) */
+export const BOOK_STATUSES: readonly StatusId[] = ["reading", "writing"];
 export type StatusId = (typeof STATUSES)[number];
 
 /** 손 흔들기, 차 건네기 */
@@ -27,7 +29,7 @@ export interface PeerState {
   y: number;
   seat: string | null;
   status: StatusId | null;
-  book: string | null; // 서가에서 읽는 작품 id (목록에 있는 것만)
+  book: string | null; // 서가에서 읽거나 옮겨 적는 작품 id (목록에 있는 것만)
 }
 
 export type ClientMsg =
@@ -37,7 +39,7 @@ export type ClientMsg =
   | { t: "stand" }
   | { t: "status"; s: StatusId | null; book?: string }
   | { t: "emote"; k: EmoteId; to?: string }
-  | { t: "flip"; n: number };
+  | { t: "line" }; // 필사 한 줄 (글자는 보내지 않음)
 
 export type ServerMsg =
   | { t: "welcome"; id: string; room: number; peers: PeerState[] }
@@ -55,7 +57,7 @@ export type ServerMsg =
 export interface LobbySnapshot {
   capacity: number;
   rooms: { n: number; count: number }[];
-  today: { date: string; visits: number; flips: number };
+  today: { date: string; visits: number; lines: number };
 }
 
 export const MAX_MSG_LENGTH = 512;
@@ -97,15 +99,15 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (m.s === null) return { t: "status", s: null };
       if (!STATUSES.includes(m.s as StatusId)) return null;
       if (m.book !== undefined && !(typeof m.book === "string" && CATALOG_IDS.has(m.book))) return null;
-      return { t: "status", s: m.s as StatusId, ...(m.s === "reading" && m.book ? { book: m.book as string } : {}) };
+      return { t: "status", s: m.s as StatusId, ...(BOOK_STATUSES.includes(m.s as StatusId) && m.book ? { book: m.book as string } : {}) };
     }
     case "emote": {
       if (!EMOTES.includes(m.k as EmoteId)) return null;
       if (m.to !== undefined && !(typeof m.to === "string" && m.to.length <= 16)) return null;
       return { t: "emote", k: m.k as EmoteId, ...(m.to ? { to: m.to as string } : {}) };
     }
-    case "flip":
-      return isInt(m.n, 1, 30) ? { t: "flip", n: m.n } : null;
+    case "line":
+      return { t: "line" };
     default:
       return null;
   }

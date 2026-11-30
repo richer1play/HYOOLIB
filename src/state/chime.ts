@@ -1,4 +1,4 @@
-// 작은 효과음: 타이머 종소리, 책장 넘기는 소리, 사진 찍는 소리. 음원 파일 없이 브라우저에서 바로 합성한다.
+// 작은 효과음: 타이머 종소리, 연필 소리(필사), 사진 찍는 소리. 음원 파일 없이 브라우저에서 바로 합성한다.
 
 let ctx: AudioContext | null = null;
 
@@ -40,41 +40,28 @@ function noise(c: AudioContext): AudioBuffer {
   return noiseBuf;
 }
 
-/** 종이가 스치며 넘어가는 소리 (매번 조금씩 다르게) */
-export function paperFlip() {
+/** 연필로 한 줄 긋는 소리 (매번 조금씩 다르게) */
+export function pencil() {
   if (!ctx) return;
   const c = ctx;
   const now = c.currentTime;
-  const v = 0.85 + Math.random() * 0.3;
-  const src = c.createBufferSource();
-  src.buffer = noise(c);
-  const bp = c.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.Q.value = 0.7;
-  bp.frequency.setValueAtTime(900 * v, now);
-  bp.frequency.exponentialRampToValueAtTime(4200 * v, now + 0.2);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(0.1, now + 0.04);
-  g.gain.exponentialRampToValueAtTime(0.035, now + 0.14);
-  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
-  src.connect(bp).connect(g).connect(c.destination);
-  src.start(now, Math.random() * 0.1);
-  src.stop(now + 0.32);
-  // 마지막에 종이가 내려앉는 작은 소리
-  const thump = c.createBufferSource();
-  thump.buffer = noise(c);
-  const lp = c.createBiquadFilter();
-  lp.type = "lowpass";
-  lp.frequency.value = 500;
-  const g2 = c.createGain();
-  const t = now + 0.22;
-  g2.gain.setValueAtTime(0.0001, t);
-  g2.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
-  g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-  thump.connect(lp).connect(g2).connect(c.destination);
-  thump.start(t);
-  thump.stop(t + 0.1);
+  const strokes = 3 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < strokes; i++) {
+    const t = now + i * 0.07 + Math.random() * 0.02;
+    const src = c.createBufferSource();
+    src.buffer = noise(c);
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 1.2;
+    bp.frequency.value = 3200 + Math.random() * 1600;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    src.connect(bp).connect(g).connect(c.destination);
+    src.start(t, Math.random() * 0.3);
+    src.stop(t + 0.07);
+  }
 }
 
 /** 찰칵 */

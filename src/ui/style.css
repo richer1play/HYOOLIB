@@ -187,7 +187,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 }
 
 #dock { gap: 6px; }
-#hint { margin: 0; flex: 1; text-align: center; color: var(--moon); }
+#hint { margin: 0; flex: 1; text-align: center; color: var(--moon); word-break: keep-all; }
 
 .dock-actions { display: flex; gap: 2px; }
 .dock-btn {
@@ -324,8 +324,8 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   box-shadow: inset 0 0 0 2px #d6c49e;
 }
 #portrait {
-  width: 48px;
-  height: 60px;
+  width: 52px;
+  height: 64px;
   image-rendering: pixelated;
 }
 .fields { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -366,6 +366,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   font-size: 24px;
   transform: rotate(-12deg);
   opacity: 0;
+  pointer-events: none; /* 보이지 않을 때도 아래 ▶ 버튼을 가리지 않게 */
 }
 .stamped #stamp { animation: stamp 0.35s ease-out forwards; }
 @keyframes stamp {
@@ -488,43 +489,73 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 .shelf-list .meta { color: var(--moon); white-space: nowrap; }
 .shelf-list .resume { color: var(--lamp); margin-left: 6px; }
 
-/* ── 책장 넘기기 ─────────────────────── */
+/* ── 필사 ───────────────────────────── */
 
-#ritual {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+#copy {
   position: absolute;
   inset: 0;
   z-index: 25;
-  display: grid;
-  place-items: center;
+  display: flex;
+  justify-content: center;
   overflow-y: auto;
-  padding: 16px;
-  background:
-    radial-gradient(circle at 50% 45%, rgba(255, 217, 140, 0.14) 0, rgba(255, 217, 140, 0.05) 200px, transparent 360px),
-    rgba(14, 18, 36, 0.96);
+  padding: 12px;
+  background: rgba(14, 18, 36, 0.96);
 }
-.ritual-inner {
+.copy-inner {
+  width: 100%;
+  max-width: 560px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 10px;
-  text-align: center;
-  max-width: 640px;
 }
-.ritual-inner h2 { margin: 0; font-weight: normal; font-size: 24px; color: var(--lamp); }
-.ritual-inner p { margin: 0; }
-#ritual-book-btn {
-  border: 0;
-  background: transparent;
-  padding: 8px;
-  touch-action: pan-y;
-  -webkit-user-select: none;
-  user-select: none;
+.copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.copy-head h2 { margin: 0; font-weight: normal; font-size: 24px; color: var(--lamp); }
+.copy-pick select {
+  font: inherit;
+  max-width: 62vw;
+  background: var(--sky);
+  color: var(--paper);
+  border: 2px solid var(--sky-2);
+  padding: 6px 8px;
 }
-#ritual-book { display: block; image-rendering: pixelated; }
-.ritual-count { font-size: 24px; font-variant-numeric: tabular-nums; }
-#ritual-done { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.ritual-head { color: var(--lamp); }
-.ritual-line { font-size: 24px; line-height: 1.4; word-break: keep-all; }
+/* 공책: 크림 종이 + 줄 + 빨간 여백선 */
+.copy-paper {
+  --line: 28px;
+  background:
+    linear-gradient(90deg, transparent 38px, #e8b4a8 38px, #e8b4a8 40px, transparent 40px),
+    repeating-linear-gradient(transparent 0, transparent calc(var(--line) - 1px), #e6d6b4 calc(var(--line) - 1px), #e6d6b4 var(--line)),
+    #fbf3e0;
+  color: #3a2b2f;
+  padding: 8px 14px 14px 52px;
+  line-height: var(--line);
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  word-break: keep-all;
+}
+.copy-title { color: #3a2b2f; }
+.copy-by { color: #8a6a5a; }
+.copy-lines { margin: 0; padding: 0; list-style: none; }
+.copy-lines li { min-height: var(--line); }
+.copy-lines li.gap { margin-top: var(--line); }
+.copy-lines .done { color: #3a2b2f; }
+.copy-lines .later { color: #c4b292; }
+.copy-lines .now { color: #b9a582; background: rgba(255, 217, 140, 0.35); }
+.copy-lines .now .ink { color: #3a2b2f; }
+#copy-input { font-size: 12px; }
+#copy-input.off { border-color: #b4544a; }
+#copy-write { display: flex; flex-direction: column; gap: 6px; }
+#copy-done { display: flex; flex-direction: column; gap: 8px; }
+.copy-head-done { margin: 0; color: var(--lamp); }
+.copy-meta { margin: 0; color: var(--moon); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+#copy-close { align-self: center; }
 
 /* ── 읽기 화면 ───────────────────────── */
 

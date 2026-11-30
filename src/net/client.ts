@@ -61,6 +61,12 @@ export class Net {
       if (m.t === "full") {
         movingOn = true;
         if (room < MAX_ROOMS) this.connect(room + 1);
+        else {
+          // 모든 열람실이 꽉 참: 혼자 보는 중으로 두고 잠시 뒤 처음부터 다시
+          movingOn = false;
+          this.room = 1;
+          ws.close();
+        }
         return;
       }
       if (m.t === "welcome") {

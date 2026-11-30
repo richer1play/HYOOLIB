@@ -1,4 +1,4 @@
-// 안내 데스크 (Durable Object 하나): 열람실별 인원과 오늘의 숫자(다녀간 발걸음, 함께 넘긴 책장)를 모은다.
+// 안내 데스크 (Durable Object 하나): 열람실별 인원과 오늘의 숫자(다녀간 발걸음, 함께 옮겨 적은 줄)를 모은다.
 // 열람실(Room)이 사람이 들고 날 때와 10분마다 한 번 알려 주므로 드나드는 일이 적다.
 // 25분 넘게 소식이 없는 열람실은 비었다고 본다 (배포 등으로 나간 소식을 못 받았을 때). 날짜는 한국 시각 기준.
 
@@ -14,7 +14,7 @@ const kstDate = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0,
 
 export class Lobby extends DurableObject<Env> {
   private rooms: Record<string, { count: number; at: number }> = {};
-  private day: Day = { date: kstDate(), visits: 0, flips: 0 };
+  private day: Day = { date: kstDate(), visits: 0, lines: 0 };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -26,7 +26,8 @@ export class Lobby extends DurableObject<Env> {
 
   private today(): Day {
     const d = kstDate();
-    if (this.day.date !== d) this.day = { date: d, visits: 0, flips: 0 };
+    if (this.day.date !== d) this.day = { date: d, visits: 0, lines: 0 };
+    this.day.lines ??= 0; // 예전 기록(책장 수)에는 없음
     return this.day;
   }
 
@@ -43,9 +44,9 @@ export class Lobby extends DurableObject<Env> {
     await this.ctx.storage.put("day", this.day);
   }
 
-  /** 책장을 n 장 넘김 */
-  async addFlips(n: number) {
-    this.today().flips += n;
+  /** 필사 한 줄 */
+  async addLine() {
+    this.today().lines++;
     await this.ctx.storage.put("day", this.day);
   }
 
@@ -57,7 +58,7 @@ export class Lobby extends DurableObject<Env> {
         .filter(([, r]) => r.at > fresh)
         .map(([n, r]) => ({ n: Number(n), count: r.count }))
         .sort((a, b) => a.n - b.n),
-      today: this.today(),
+      today: { date: this.today().date, visits: this.day.visits, lines: this.day.lines },
     };
   }
 }

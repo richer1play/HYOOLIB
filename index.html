@@ -48,7 +48,7 @@
         <button type="button" id="status-chip" class="dock-btn status-chip" aria-haspopup="dialog" hidden><img alt="" /><span></span></button>
         <div class="dock-actions" role="group" aria-label="할 수 있는 것">
           <button type="button" id="wave-btn" class="dock-btn"><img alt="" /><span>인사</span></button>
-          <button type="button" id="flip-btn" class="dock-btn" aria-haspopup="dialog"><img alt="" /><span>책장 넘기기</span></button>
+          <button type="button" id="copy-btn" class="dock-btn" aria-haspopup="dialog"><img alt="" /><span>필사</span></button>
           <button type="button" id="photo-btn" class="dock-btn"><img alt="" /><span>사진</span></button>
         </div>
         <button type="button" id="stand-up" class="ghost" hidden>일어나기</button>
@@ -65,7 +65,7 @@
             <div class="card-head">열람증</div>
             <div class="card-body">
               <div class="portrait">
-                <canvas id="portrait" width="16" height="20" aria-label="내 미니미"></canvas>
+                <canvas id="portrait" width="26" height="32" aria-label="내 미니미"></canvas>
               </div>
               <div class="fields">
                 <div class="field name-field">
@@ -99,7 +99,7 @@
           <button type="button" id="enter" class="primary">열람실 들어가기</button>
           <p class="fine">로그인 없이 바로 들어가요. 이름과 모습은 이 브라우저에만 저장돼요.</p>
           <p class="fine" id="together-hours"></p>
-          <button type="button" id="entry-donate" class="link">책 한 권 기증하기</button>
+          <button type="button" id="entry-donate" class="link">휴앤서관 후원하기</button>
         </div>
       </section>
 
@@ -122,28 +122,32 @@
         </div>
       </section>
 
-      <!-- 책장 넘기기 (백여덟 장) -->
-      <section id="ritual" role="dialog" aria-modal="true" aria-labelledby="ritual-title" hidden>
-        <div class="ritual-inner">
-          <h2 id="ritual-title">책장 넘기기</h2>
-          <p class="soon">한 장씩 천천히, 백여덟 장. 책을 누르거나 옆으로 쓸어 넘겨요.</p>
-          <button type="button" id="ritual-book-btn" aria-label="한 장 넘기기" aria-describedby="ritual-count">
-            <canvas id="ritual-book"></canvas>
-          </button>
-          <p id="ritual-count" class="ritual-count" aria-live="polite">0 / 108</p>
-          <div id="ritual-done" hidden>
-            <p class="ritual-head">백여덟 장을 다 넘겼어요</p>
-            <p id="ritual-line" class="ritual-line"></p>
-            <p id="ritual-from" class="soon"></p>
-            <button type="button" id="ritual-again" class="ghost">처음부터 한 번 더</button>
+      <!-- 필사: 시 한 편을 한 줄씩 옮겨 적기 -->
+      <section id="copy" role="dialog" aria-modal="true" aria-labelledby="copy-title-h" hidden>
+        <div class="copy-inner">
+          <div class="copy-head">
+            <h2 id="copy-title-h">필사</h2>
+            <label class="copy-pick"><span class="visually-hidden">옮겨 적을 시</span><select id="copy-poem"></select></label>
           </div>
-          <p id="ritual-rounds" class="soon"></p>
-          <p id="ritual-total" class="soon"></p>
-          <button type="button" id="ritual-close" class="ghost">열람실로</button>
+          <div id="copy-paper" class="copy-paper" aria-live="off"></div>
+          <div id="copy-write">
+            <input id="copy-input" class="book-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+              enterkeyhint="next" placeholder="진하게 표시된 줄을 따라 써요" aria-describedby="copy-help" />
+            <p id="copy-help" class="soon">띄어쓰기와 문장부호는 저절로 채워져요. 한 줄을 다 쓰면 다음 줄로 넘어가요.</p>
+          </div>
+          <div id="copy-done" hidden>
+            <p class="copy-head-done">한 편을 다 옮겨 적었어요</p>
+            <div class="row">
+              <button type="button" class="primary" id="copy-note">필사 노트 만들기</button>
+              <button type="button" class="ghost" id="copy-again">처음부터 다시</button>
+            </div>
+          </div>
+          <p class="copy-meta"><span id="copy-count" aria-live="polite"></span> <span id="copy-total"></span></p>
+          <button type="button" id="copy-close" class="ghost">열람실로</button>
         </div>
       </section>
 
-      <!-- 아래에서 올라오는 시트 (타이머, 서가, 신간, 음악, 책 제목, 열람실, 사진, 기증) -->
+      <!-- 아래에서 올라오는 시트 (타이머, 서가, 신간, 음악, 책 제목, 열람실, 사진, 후원) -->
       <div id="sheet-backdrop" hidden></div>
       <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
         <h2 id="sheet-title"></h2>

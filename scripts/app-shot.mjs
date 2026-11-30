@@ -1,5 +1,5 @@
 // 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머 → 서가 → 음악
-// → 책장 넘기기 → 사진 → 기증함 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
+// → 필사 → 사진 → 후원함 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
 // 사용: npm run shot:app                 → 내 컴퓨터의 개발 서버를 점검, shots/app-*.png
 //      npm run shot:live                → 배포된 실제 사이트를 점검, shots/live-*.png
 import { createServer } from "vite";
@@ -127,20 +127,31 @@ async function run(name, contextOptions, query = "") {
   await page.click("#music-chip");
   reading.music = musicOk;
 
-  // 8) 책장 넘기기: 세 장 넘기고 화면 저장
-  await page.click("#flip-btn");
-  await page.waitForFunction(() => !document.getElementById("ritual").hidden);
-  const before = Number((await page.textContent("#ritual-count")).split(" / ")[0]);
-  for (let i = 0; i < 3; i++) {
-    await page.click("#ritual-book-btn");
-    await page.waitForTimeout(320);
+  // 8) 필사: 오늘의 시 두 줄 따라 쓰기 → 짧은 시 한 편을 끝까지 → 필사 노트
+  await page.click("#copy-btn");
+  await page.waitForFunction(() => window.__hyu.copy.currentText(), null, { timeout: 8000 });
+  for (let i = 0; i < 2; i++) {
+    const line = await page.evaluate(() => window.__hyu.copy.currentText());
+    await page.keyboard.type(line, { delay: 5 });
+    await page.waitForFunction((l) => window.__hyu.copy.currentText() !== l, line, { timeout: 3000 });
   }
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: `shots/${PREFIX}-${name}-8-flip.png` });
-  const after = Number((await page.textContent("#ritual-count")).split(" / ")[0]);
-  const flip = after - before;
+  const copyCount = await page.textContent("#copy-count");
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-8-copy.png` });
+  await page.selectOption("#copy-poem", "eommaya");
+  await page.waitForFunction(() => window.__hyu.copy.currentText()?.includes("엄마야"), null, { timeout: 8000 });
+  while (await page.evaluate(() => window.__hyu.copy.currentText())) {
+    const line = await page.evaluate(() => window.__hyu.copy.currentText());
+    await page.keyboard.type(line, { delay: 5 });
+    await page.waitForFunction((l) => window.__hyu.copy.currentText() !== l, line, { timeout: 3000 });
+  }
+  await page.waitForFunction(() => !document.getElementById("copy-done").hidden);
+  await page.click("#copy-note");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "필사 노트", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.getElementById("ph-img")?.naturalWidth > 0, null, { timeout: 5000 });
+  const note = await page.evaluate(() => `${document.getElementById("ph-img").naturalWidth}x${document.getElementById("ph-img").naturalHeight}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-8b-note.png` });
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.getElementById("ritual").hidden);
+  const copied = `${copyCount} → 엄마야 누나야 노트 ${note}`;
 
   // 9) 사진 남기기
   await page.click("#photo-btn");
@@ -156,7 +167,7 @@ async function run(name, contextOptions, query = "") {
   // 10) 기증함 누르기 (휴대폰은 화면이 좁으니 보일 때까지 그쪽으로 걸어간다)
   await walkToSee(195, 178);
   await tapWorld(195, 178);
-  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "책 한 권 기증", null, { timeout: 10000 });
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "휴앤서관 후원", null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10-donate.png` });
   await page.keyboard.press("Escape");
 
@@ -179,7 +190,7 @@ async function run(name, contextOptions, query = "") {
     together += ` → ${await page.textContent("#reader-title")}`;
     await page.click("#reader-close");
   }
-  Object.assign(reading, { flip, photo, rooms: rooms.slice(0, 40), together });
+  Object.assign(reading, { copied, photo, rooms: rooms.slice(0, 40), together });
   console.log(name, JSON.stringify({ walking, ...state, reading }));
   await ctx.close();
 }

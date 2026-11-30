@@ -1,4 +1,4 @@
-# 휴도서관 (hyoolib)
+# 휴앤서관 (hyoolib)
 
 미니미 캐릭터로 접속해 다른 사람들과 같은 공간에서 조용히 책을 읽고, 공부하고, 음악을 듣는 웹 가상 도서관.
 참고 모델: 온라인 절 "산사" — 링크 하나로 입장, 로그인·설치·채팅 없음.
@@ -44,8 +44,9 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 
 ## 배포
 
-- Cloudflare Workers Builds 가 GitHub `main` 브랜치를 보고 있다가, 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포한다. 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`).
-- 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다 (사용자 결정). 배포는 푸시로만 한다.
+- 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`). 두 가지 방법 중 사용자가 고른 쪽을 쓴다.
+  - Workers Builds: Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포.
+  - API 토큰: 사용자가 작업 환경 설정의 네트워크 시크릿(`api.cloudflare.com`)에 넣은 토큰으로 `npm run deploy`. 토큰을 채팅이나 파일에 적지 않는다.
 
 ## 작업 규칙
 

@@ -224,7 +224,7 @@ async function run(name, contextOptions, query = "") {
   await page.fill("#fb-text", "라운지에 창문도 있으면 좋겠어요.");
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10d-feedback.png` });
   await page.click("#fb-send");
-  await page.waitForFunction(() => /보낼 수 없어요|고마워요/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
+  await page.waitForFunction(() => /보낼 수 없어요|고마워요|조금 전에/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
   const fbToast = await page.textContent("#toast");
   await page.keyboard.press("Escape");
 

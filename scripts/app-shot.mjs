@@ -28,6 +28,18 @@ const problems = [];
 
 async function run(name, contextOptions, query = "") {
   const ctx = await browser.newContext({ ...contextOptions, acceptDownloads: true });
+  // 도장판을 보려고 지난 며칠을 "10분 넘게 머문 날" 로 넣어 둔다 (이 시험 브라우저에만)
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem("hyu.days.v1")) return;
+    const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const days = {};
+    for (const back of [0, 1, 2, 3, 5]) {
+      const d = new Date();
+      d.setDate(d.getDate() - back);
+      days[key(d)] = 900;
+    }
+    localStorage.setItem("hyu.days.v1", JSON.stringify(days));
+  });
   // 시험 브라우저에는 공유 창이 없으니, 휴대폰에서는 공유 창을 흉내 내서 무엇이 넘어가는지 기록한다
   if (contextOptions.isMobile)
     await ctx.addInitScript(() => {
@@ -249,11 +261,18 @@ async function run(name, contextOptions, query = "") {
   await page.click("#stand-up");
 
   // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")
-  await page.click("#menu-chip");
-  await page.click("#mn-rec");
+  // 아래 독의 '기록' 버튼 → 도장판 → 기록 카드 이미지
+  await page.click("#record-btn");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "나의 열람 기록");
+  await page.waitForFunction(() => [...document.querySelectorAll(".stamp-mark")].every((i) => i.complete) && document.querySelectorAll(".stamp-mark").length > 0, null, { timeout: 3000 }).catch(() => {});
+  const stampsShown = await page.evaluate(() => document.querySelectorAll(".stamp-mark").length);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10c-record.png` });
+  await page.click("#rec-save");
+  await page.waitForFunction(() => document.getElementById("ph-img")?.naturalWidth > 0, null, { timeout: 5000 });
+  const card = await page.evaluate(() => `${document.getElementById("ph-img").naturalWidth}x${document.getElementById("ph-img").naturalHeight}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10c2-card.png` });
   await page.keyboard.press("Escape");
+  const record = `도장 ${stampsShown}개 보임 → 카드 ${card}`;
   await page.click("#menu-chip");
   await page.click("#mn-fb");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "의견 보내기");
@@ -288,7 +307,7 @@ async function run(name, contextOptions, query = "") {
     together += ` → ${await page.textContent("#reader-title")}`;
     await page.click("#reader-close");
   }
-  Object.assign(reading, { copied, photo, photoSave, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
+  Object.assign(reading, { copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();
 }

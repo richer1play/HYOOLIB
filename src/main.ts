@@ -28,7 +28,8 @@ import { FocusTimer, mmss, DURATION, type TimerMode } from "./state/timer";
 import { chime, shutter, unlockAudio } from "./state/chime";
 import { togetherActive, poemOfDay, togetherHoursText } from "./state/together";
 import { Copybook } from "./ui/copy";
-import { makePhoto, makeCopyNote, photoCaption, photoFileName } from "./ui/photo";
+import { makePhoto, makeCopyNote, makeRecordCard, photoCaption, photoFileName } from "./ui/photo";
+import { stampSprite, dayNumber } from "./art/stamps";
 import { DONATE_URL } from "./config";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -500,6 +501,8 @@ function startRoom() {
     save.focus();
   };
   $("#photo-btn").addEventListener("click", () => void takePhoto());
+  showImageSheet = showImage;
+  $("#record-btn").addEventListener("click", () => openRecord());
 
   // ── 필사 (산사의 108염주처럼 짧은 의식이지만, 시를 한 줄씩 옮겨 적으며 천천히 읽는다) ──
   const copy = new Copybook();
@@ -690,6 +693,7 @@ function startRoom() {
   $<HTMLImageElement>("#wave-btn img").src = icon("wave").toDataURL();
   $<HTMLImageElement>("#copy-btn img").src = icon("writing").toDataURL();
   $<HTMLImageElement>("#photo-btn img").src = uiIcon("photo").toDataURL();
+  $<HTMLImageElement>("#record-btn img").src = uiIcon("stamp").toDataURL();
   $("#stand-up").addEventListener("click", () => {
     me.stand();
     net.send({ t: "stand" });
@@ -716,6 +720,7 @@ function startRoom() {
 
   // 오늘 머문 시간 (화면을 보고 있을 때만)
   let day = new Date().toDateString();
+  let stampedToday = todaySeconds >= STAMP_SECONDS;
   setInterval(() => {
     timer.tick(); // 다른 탭을 보고 있어도 집중 시간이 끝나면 종이 울리게 (화면 그리기는 멈춰 있음)
     const d = new Date().toDateString();
@@ -723,9 +728,17 @@ function startRoom() {
       // 자정을 넘기면 "오늘" 을 새로 센다
       day = d;
       todaySeconds = 0;
+      stampedToday = false;
     }
     if (document.visibilityState !== "visible") return;
     todaySeconds += 1;
+    if (!stampedToday && todaySeconds >= STAMP_SECONDS) {
+      // 하루 10분: 오늘의 열람 도장
+      stampedToday = true;
+      saveTodaySeconds(todaySeconds);
+      chime();
+      toast("오늘의 열람 도장을 받았어요. 아래 '기록'에서 볼 수 있어요.", 4000);
+    }
     if (Math.floor(todaySeconds) % 15 === 0) saveTodaySeconds(todaySeconds);
   }, 1000);
   addEventListener("pagehide", () => saveTodaySeconds(todaySeconds));
@@ -855,6 +868,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && sheetKind) closeSheet();
 });
 
+/** 만든 그림을 보여 주고 저장·공유 (startRoom 에서 채움) */
+let showImageSheet: (kind: string, title: string, blob: Blob, fileName: string, alt: string, note: string) => void = () => {};
+
 /** 라운지 바: 차 한 잔 (scene 쪽 손잡이는 startRoom 에서 채움) */
 let onTea: () => void = () => {};
 
@@ -982,7 +998,10 @@ function openRecord() {
     return d;
   };
   nums.append(num(`${Math.floor(todaySeconds / 60)}분`, "오늘"), num(`${rec.stamps}개`, "도장"), num(`${rec.streak}일`, "연속"));
-  body.append(nums, el("p", "soon", `이번 주 ${dur(rec.week)} · 지금까지 ${dur(rec.total)}`));
+  const save = el("button", "primary", "기록 카드 이미지로 저장");
+  save.type = "button";
+  save.id = "rec-save";
+  body.append(nums, el("p", "soon", `이번 주 ${dur(rec.week)} · 지금까지 ${dur(rec.total)}`), save);
   // 이번 달 도장판 (일요일부터)
   body.append(el("h3", "shelf-group", `${now.getMonth() + 1}월 도장판`));
   const grid = el("div", "stamps");
@@ -997,7 +1016,15 @@ function openRecord() {
     const on = (rec.days[dayKey(day)] ?? 0) >= STAMP_SECONDS;
     if (on) got++;
     const cls = [on ? "on" : "", d === now.getDate() ? "today" : "", d > now.getDate() ? "later" : ""].filter(Boolean).join(" ");
-    grid.append(el("span", cls, on ? "휴" : String(d)));
+    const cell = el("span", cls, String(d));
+    if (on) {
+      // 귀여운 도장 (날마다 발바닥·꽃·하트)
+      const img = el("img", "stamp-mark");
+      img.src = stampSprite(dayNumber(day)).toDataURL();
+      img.alt = "";
+      cell.append(img);
+    }
+    grid.append(cell);
   }
   grid.setAttribute("aria-label", `이번 달 도장 ${got}개`);
   body.append(grid, el("p", "soon", "하루에 10분 넘게 머물면 그날 칸에 도장이 찍혀요."));
@@ -1007,6 +1034,24 @@ function openRecord() {
     li.append(el("span", "", `'${c.label}' 옷`), el("span", "", c.need! <= rec.stamps ? "열림 · 열람증에서 골라요" : `도장 ${c.need}개`));
     ul.append(li);
   }
+  save.addEventListener("click", async () => {
+    try {
+      const blob = await makeRecordCard({
+        nickname: profile.nickname,
+        today: todaySeconds,
+        week: rec.week,
+        total: rec.total,
+        stamps: rec.stamps,
+        streak: rec.streak,
+        days: rec.days,
+        stampSeconds: STAMP_SECONDS,
+        dayKey,
+      });
+      showImageSheet("record-card", "나의 열람 기록", blob, photoFileName(new Date(), "record"), "나의 열람 기록 카드", "이번 달 도장판과 오늘까지의 기록이 들어가요.");
+    } catch {
+      toast("기록 카드를 만들지 못했어요.");
+    }
+  });
   body.append(ul, el("p", "soon", "기록은 이 브라우저에만 남아요."));
 }
 

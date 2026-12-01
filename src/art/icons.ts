@@ -73,8 +73,17 @@ const ICONS: Record<Emote, Sprite> = {
 };
 
 /** 하단 독 버튼 그림 (9x7) */
-export type UiIcon = "photo";
+export type UiIcon = "photo" | "stamp";
 const UI_ICONS: Record<UiIcon, Sprite> = {
+  stamp: sprite("icon-stamp", [
+    "...ooo...",
+    "...oko...",
+    "..ooooo..",
+    "..okkko..",
+    "ooooooooo",
+    "oRRRRRRRo",
+    "ooooooooo",
+  ]),
   photo: sprite("icon-photo", [
     "..ooo....",
     "ooooooooo",

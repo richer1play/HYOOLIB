@@ -69,7 +69,57 @@ async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text:
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function feedbackPage(items: Feedback[]): string {
+// ── 보안 헤더 (Worker 가 직접 만드는 응답용. 정적 파일은 public/_headers) ──
+const BASE_SEC: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+};
+const PAGE_SEC: Record<string, string> = {
+  ...BASE_SEC,
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  "cache-control": "no-store",
+  "x-robots-tag": "noindex",
+};
+const page = (body: string, status = 200, extra: Record<string, string> = {}) =>
+  new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", ...PAGE_SEC, ...extra } });
+const json = (v: unknown, status = 200) =>
+  new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...BASE_SEC } });
+
+// ── 의견함 들어가기: 비밀값은 한 번만 입력 → 30일 쿠키. 주소에 비밀값이 남지 않게 ──
+const FB_COOKIE = "hyu_fb";
+const FB_FAIL_MAX = 5; // 이만큼 틀리면
+const FB_LOCK_MS = 10 * 60_000; // 이 시간 동안 막음
+const fails = new Map<string, { n: number; until: number }>(); // 보낸 곳 요약 → 틀린 횟수 (이 Worker 메모리에만)
+
+async function sessionToken(secret: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hyu-feedback-session:" + secret));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function readCookie(request: Request, name: string): string | null {
+  for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return v.join("=");
+  }
+  return null;
+}
+
+const PAGE_STYLE = `<style>body{font-family:system-ui,sans-serif;background:#141a30;color:#f6ecd6;margin:0;padding:16px;line-height:1.6}
+h1{font-size:20px;color:#ffd98c}ul{list-style:none;padding:0;max-width:720px}li{background:#1a2342;margin:0 0 10px;padding:12px 14px}
+.m{color:#aab3cf;font-size:13px;margin:0 0 4px}p{margin:0}b{color:#ffd98c}
+form{display:flex;gap:8px;max-width:420px}input{flex:1;font:inherit;padding:8px;background:#0e1224;color:#f6ecd6;border:1px solid #3a4a7a}
+button{font:inherit;padding:8px 14px;background:#ffd98c;color:#141a30;border:0}.e{color:#ff9a8a}</style>`;
+
+function loginPage(msg = ""): string {
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
+<h1>휴앤서관 의견함</h1>${msg ? `<p class="e">${esc(msg)}</p><br>` : ""}
+<form method="post" action="/feedback"><input type="password" name="key" autocomplete="current-password" placeholder="FEEDBACK_KEY" aria-label="비밀값" required><button>열기</button></form>
+<br><p class="m">한 번 열면 이 브라우저에서 30일 동안 다시 묻지 않아요.</p></html>`;
+}
+
+function feedbackPage(items: Feedback[], shortKey: boolean): string {
   const rows = items
     .map((f) => {
       const when = new Date(f.at + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
@@ -77,11 +127,10 @@ function feedbackPage(items: Feedback[]): string {
     })
     .join("");
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>휴앤서관 의견함</title>
-<style>body{font-family:system-ui,sans-serif;background:#141a30;color:#f6ecd6;margin:0;padding:16px;line-height:1.6}
-h1{font-size:20px;color:#ffd98c}ul{list-style:none;padding:0;max-width:720px}li{background:#1a2342;margin:0 0 10px;padding:12px 14px}
-.m{color:#aab3cf;font-size:13px;margin:0 0 4px}p{margin:0}b{color:#ffd98c}</style>
-<h1>휴앤서관 의견함 (${items.length})</h1><ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
+<meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
+<h1>휴앤서관 의견함 (${items.length})</h1>${
+    shortKey ? `<p class="e">비밀값이 짧아요. Cloudflare 에서 16자 이상으로 바꾸는 걸 권해요.</p><br>` : ""
+  }<ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
 }
 
 export default {
@@ -93,34 +142,60 @@ export default {
         lobbyCache = { at: Date.now(), body: JSON.stringify(await env.LOBBY.getByName("lobby").snapshot()) };
       }
       return new Response(lobbyCache.body, {
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...BASE_SEC },
       });
     }
     if (url.pathname === "/api/feedback") {
-      if (request.method !== "POST") return new Response("POST 로 보내 주세요.", { status: 405 });
-      if (!sameOrigin(request, url)) return new Response("forbidden", { status: 403 });
+      if (request.method !== "POST") return json({ ok: false, reason: "method" }, 405);
+      if (!sameOrigin(request, url)) return json({ ok: false, reason: "origin" }, 403);
       const raw = await request.text();
-      if (raw.length > 4096) return Response.json({ ok: false, reason: "long" }, { status: 413 });
+      if (raw.length > 4096) return json({ ok: false, reason: "long" }, 413);
       let body: unknown;
       try {
         body = JSON.parse(raw);
       } catch {
-        return Response.json({ ok: false, reason: "bad" }, { status: 400 });
+        return json({ ok: false, reason: "bad" }, 400);
       }
       const fb = parseFeedback(body);
-      if (!fb) return Response.json({ ok: false, reason: "bad" }, { status: 400 });
+      if (!fb) return json({ ok: false, reason: "bad" }, 400);
       const r = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
       if (r === "ok") ctx.waitUntil(mailFeedback(env, fb, url.host));
-      return Response.json({ ok: r === "ok", reason: r }, { status: r === "ok" ? 200 : 429 });
+      return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : 429);
     }
     if (url.pathname === "/feedback") {
       const secret = (env as Env & MailEnv).FEEDBACK_KEY;
-      if (!secret) return new Response("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", { status: 404 });
-      if (!(await sameSecret(url.searchParams.get("key") ?? "", secret))) return new Response("forbidden", { status: 403 });
+      if (!secret) return page("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", 404);
+      const who = await whoHash(request);
+      const f = fails.get(who);
+      if (f && f.until > Date.now()) return page(loginPage("여러 번 틀려서 잠시 막아 두었어요. 10분 뒤 다시 해 주세요."), 429);
+      const token = await sessionToken(secret);
+      // 비밀값을 양식(POST)이나 주소(?key=)로 받으면 → 맞으면 쿠키를 주고 주소에서 비밀값을 지운다
+      let given = url.searchParams.get("key");
+      if (request.method === "POST") {
+        if (!sameOrigin(request, url)) return page("forbidden", 403);
+        given = String((await request.formData()).get("key") ?? "");
+      }
+      if (given !== null) {
+        if (await sameSecret(given, secret)) {
+          fails.delete(who);
+          return new Response(null, {
+            status: 303,
+            headers: {
+              location: "/feedback",
+              "set-cookie": `${FB_COOKIE}=${token}; Path=/feedback; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`,
+              ...PAGE_SEC,
+            },
+          });
+        }
+        const n = (f?.n ?? 0) + 1;
+        fails.set(who, { n, until: n >= FB_FAIL_MAX ? Date.now() + FB_LOCK_MS : 0 });
+        if (fails.size > 5000) fails.clear();
+        return page(loginPage("비밀값이 맞지 않아요."), 403);
+      }
+      const cookie = readCookie(request, FB_COOKIE);
+      if (!cookie || !(await sameSecret(cookie, token))) return page(loginPage());
       const items = await env.LOBBY.getByName("lobby").listFeedback(300);
-      return new Response(feedbackPage(items), {
-        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" },
-      });
+      return page(feedbackPage(items, secret.length < 16));
     }
     if (url.pathname !== "/ws") return env.ASSETS.fetch(request);
 
@@ -140,6 +215,9 @@ export default {
     const n = Math.min(MAX_ROOMS, Math.max(1, Math.floor(Number(url.searchParams.get("room")) || 1)));
     const forward = new URL(request.url);
     forward.searchParams.set("room", String(n));
-    return env.ROOMS.getByName(`room-${n}`).fetch(new Request(forward, request));
+    // 같은 곳(주소 요약)에서 한 열람실에 너무 많이 붙지 못하게 열람실에 알려 줌. 보낸 사람이 꾸밀 수 없도록 여기서 덮어씀
+    const fwd = new Request(forward, request);
+    fwd.headers.set("x-hyu-who", await whoHash(request));
+    return env.ROOMS.getByName(`room-${n}`).fetch(fwd);
   },
 } satisfies ExportedHandler<Env>;

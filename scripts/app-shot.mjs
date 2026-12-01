@@ -62,6 +62,21 @@ async function run(name, contextOptions, query = "") {
     }
   };
 
+  // 0) 휴대폰: 두 번 눌러도 확대되지 않는지, 화면 꺼짐 방지
+  let mobile = null;
+  if (contextOptions.isMobile) {
+    const box = await page.locator("#stage").boundingBox();
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(box.x + box.width / 2, box.y + 30);
+    await page.waitForTimeout(400);
+    mobile = await page.evaluate(() => ({
+      zoom: visualViewport.scale,
+      viewport: document.querySelector('meta[name="viewport"]').content.includes("maximum-scale=1"),
+      touch: getComputedStyle(document.documentElement).touchAction,
+      awake: { supported: window.__hyu.awake.supported, on: window.__hyu.awake.on, active: window.__hyu.awake.active },
+    }));
+    if (mobile.zoom !== 1) problems.push(`[${name}] 두 번 누르기로 확대됨 (${mobile.zoom})`);
+  }
+
   // 1) 바닥 누르기 → 걸어감
   await tapWorld(110, 166); // 휴대폰 화면에서도 보이는 곳
   await page.waitForTimeout(150);
@@ -223,9 +238,13 @@ async function run(name, contextOptions, query = "") {
   await page.click('#sheet [data-kind="바라요"]');
   await page.fill("#fb-text", "라운지에 창문도 있으면 좋겠어요.");
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10d-feedback.png` });
-  await page.click("#fb-send");
-  await page.waitForFunction(() => /보낼 수 없어요|고마워요|조금 전에/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
-  const fbToast = await page.textContent("#toast");
+  // 실제 사이트에서는 보내지 않는다 (운영자 의견함에 시험 글이 쌓이지 않게)
+  let fbToast = "실제 사이트: 보내기는 건너뜀";
+  if (!SITE) {
+    await page.click("#fb-send");
+    await page.waitForFunction(() => /보낼 수 없어요|고마워요|조금 전에/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
+    fbToast = await page.textContent("#toast");
+  }
   await page.keyboard.press("Escape");
 
   // 11) 관 목록
@@ -248,7 +267,7 @@ async function run(name, contextOptions, query = "") {
     await page.click("#reader-close");
   }
   Object.assign(reading, { copied, photo, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
-  console.log(name, JSON.stringify({ walking, ...state, reading }));
+  console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();
 }
 

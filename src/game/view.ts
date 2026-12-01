@@ -30,7 +30,7 @@ export class View {
   static readonly FADE_MS = 420;
 
   constructor(public canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext("2d")!;
+    this.ctx = canvas.getContext("2d", { alpha: false })!; // 불투명: 휴대폰에서 합성이 가벼워짐
     this.resize();
     window.addEventListener("resize", () => this.resize());
   }
@@ -62,6 +62,11 @@ export class View {
     }
     this.next = b;
     this.fadeAt = performance.now();
+  }
+
+  /** 방을 바꾸는 중 (화면이 어두워졌다 밝아지는 동안) */
+  get transitioning() {
+    return this.fadeAt !== 0 || this.next !== null;
   }
 
   /** 지금 전환 중인 어둠 정도 (0~1) */

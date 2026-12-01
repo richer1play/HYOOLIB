@@ -8,6 +8,7 @@ import {
 import { icon, uiIcon } from "./art/icons";
 import { hdMinimi } from "./art/hd/chars";
 import { setModal } from "./ui/inert";
+import { ScreenAwake } from "./ui/awake";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
@@ -124,6 +125,7 @@ $("#enter").addEventListener("click", () => {
   setTimeout(() => {
     entry.classList.add("leaving");
     toast("열람실 불을 켜는 중…", 0);
+    awake.start(); // 휴대폰 화면이 저절로 꺼지지 않게 (버튼을 누른 순간이라 허락됨)
     startRoom();
     setTimeout(() => entry.setAttribute("hidden", ""), reduce ? 0 : 500);
   }, reduce ? 0 : 450);
@@ -132,6 +134,7 @@ $("#enter").addEventListener("click", () => {
 // ── 열람실 ──────────────────────────────────────────
 
 let started = false;
+const awake = new ScreenAwake();
 const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
 let bookTitle = ""; // 가져온 책 제목 (내 화면에만)
@@ -556,6 +559,10 @@ function startRoom() {
     }
   };
 
+  // 길게 누를 때 "이미지 저장" 메뉴가 뜨지 않게, 아이폰 손가락 벌리기 확대 막기 (읽기 화면은 글자 크기 버튼이 있음)
+  view.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+
   // ── 화면 누르기 ──
   let downAt: { x: number; y: number } | null = null;
   view.canvas.addEventListener("pointerdown", (e) => (downAt = { x: e.clientX, y: e.clientY }));
@@ -688,6 +695,7 @@ function startRoom() {
 
   let last = performance.now();
   let wasMoving = false;
+  let lastDraw = 0;
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -708,6 +716,14 @@ function startRoom() {
     scene.musicOn = music.playing;
     music.setRain(musicPrefs.rain && scene.sky.weather === "rain" && scene.sky.mix > 0.5);
     view.follow({ x: me.x, y: me.y }, dt);
+    // 배터리 아끼기: 아무도 움직이지 않으면 1초에 30번만 그린다 (벽난로·전구 반짝임엔 충분)
+    const busy = me.moving || [...peers.values()].some((a) => a.moving) || view.transitioning;
+    if (!busy && now - lastDraw < 30) {
+      updateHud();
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastDraw = now;
     const named = selectedPeer && peers.has(selectedPeer.id) ? [selectedPeer] : [];
     const labels = scene.draw([me, ...peers.values()], me, named);
     const mine = labels[labels.length - 1];
@@ -722,7 +738,7 @@ function startRoom() {
   };
   requestAnimationFrame(frame);
   // 테스트·디버깅용 손잡이
-  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer, music, copy };
+  (window as unknown as { __hyu: unknown }).__hyu = { me, peers, net, view, scene, timer, music, copy, awake };
 }
 
 function syncDock(me: Avatar) {
@@ -892,8 +908,20 @@ function openMenu() {
        <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
        <button type="button" id="mn-fb">의견 보내기 <span class="meta">운영자에게</span></button>
        <button type="button" id="mn-donate">휴앤서관 후원 <span class="meta">카카오페이</span></button>
+       <button type="button" id="mn-awake" aria-pressed="${awake.on}">화면 켜 두기 <span class="meta"></span></button>
      </div>`,
   );
+  const syncAwake = () => {
+    const b = $("#mn-awake");
+    b.setAttribute("aria-pressed", String(awake.on));
+    b.querySelector(".meta")!.textContent = !awake.supported ? "이 브라우저는 지원 안 함" : awake.on ? "켜짐 · 화면이 꺼지지 않아요" : "꺼짐";
+  };
+  syncAwake();
+  $("#mn-awake").addEventListener("click", async () => {
+    if (!awake.supported) return;
+    await awake.set(!awake.on);
+    syncAwake();
+  });
   $("#mn-rec").addEventListener("click", () => openRecord());
   $("#mn-fb").addEventListener("click", () => openFeedback());
   $("#mn-donate").addEventListener("click", () => openDonate());

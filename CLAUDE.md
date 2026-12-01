@@ -32,7 +32,9 @@ src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, i
 src/game/               열람실 동작 (world 충돌·문, path 길찾기, avatar 한 사람, scene 그리기, view 카메라·방 전환)
 src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts)
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
-src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트(photo.ts), 대화창 뒤 막기(inert.ts)
+src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트(photo.ts), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts)
+public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
+public/manifest.webmanifest  홈 화면에 추가 (아이콘: python3 scripts/icons.py)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
 worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/feedback, /feedback(운영자 의견함) 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
@@ -66,16 +68,19 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.
   (빌드 결과는 GitHub 커밋 체크로도 보인다: `gh api repos/richer1play/hyoolib/commits/<커밋>/check-runs`)
 - 비밀값은 대시보드(Worker → 설정 → 변수 및 비밀, 유형 "비밀")에만 둔다. 저장소·대화에 적지 않는다.
-  - `RESEND_API_KEY`, `FEEDBACK_TO`: 의견이 오면 바로 메일로 (Resend 무료, 하루 100통. 보내는 주소 onboarding@resend.dev 는 Resend 가입 메일로만 보낼 수 있음)
-  - `FEEDBACK_KEY`: 의견함 페이지 `https://<주소>/feedback?key=<비밀값>` (메일이 안 와도 여기 남음)
+  - `FEEDBACK_KEY` (설정됨): 의견함 `https://<주소>/feedback` 에서 한 번 입력 → 30일 쿠키. 5번 틀리면 10분 막힘. 16자 이상 권장
+  - `RESEND_API_KEY`, `FEEDBACK_TO` (선택, 지금은 안 씀): 넣으면 의견이 오면 바로 메일로
   - 로컬 시험은 `--var` 로: shot:multi 가 가짜 메일 서버로 메일 내용까지 확인한다.
+- 보안: 같은 곳(공인 주소)에서 한 열람실에 4명까지(`PER_WHO`, 시험할 땐 `--var PER_WHO:100`). 정적 파일 헤더는 public/_headers,
+  Worker 가 만드는 응답 헤더는 worker/index.ts. 실제 사이트 점검(SITE_URL)은 의견을 보내지 않는다.
 - 실제 주소: https://hyoolib.richer1play.workers.dev — 푸시하고 1~2분 뒤 `npm run shot:live` 로 반영됐는지 확인한다 (화면의 `/assets/index-*.js` 이름이 로컬 `npm run build` 결과와 같으면 최신).
 
 ## 작업 규칙
 
 - 그림은 외부 이미지 파일 대신 코드(글자 격자)로 그린다. docs/STYLE.md 를 따른다.
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
-- 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다.
+- 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다. (의견 보내기만 운영자에게)
+- 휴대폰: 확대 막기(viewport·touch-action), 길게 누르기 메뉴 막기, 아무도 안 움직이면 30fps, 화면 꺼짐 방지(메뉴에서 끄기)
 - 앱 글꼴은 갈무리11 하나만 내려받는다. 큰 글자는 12px 의 정수배(24, 36, 48px). 예외: 읽기 화면 본문은 기기에 있는 명조체(내려받지 않음).
 - 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간).
 - 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.

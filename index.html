@@ -2,12 +2,20 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 휴대폰: 두 번 누르기·손가락 벌리기 확대와 입력칸 자동 확대를 막고, 키보드가 올라오면 화면을 줄인다 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#141a30" />
     <meta name="description" content="미니미로 찾아와 조용히 책을 읽고 쉬었다 가는 온라인 도서관. 로그인 없이 바로 들어가요." />
     <title>휴앤서관</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
+    <!-- 홈 화면에 추가하면 앱처럼 (주소창 없이) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="휴앤서관" />
+    <meta name="format-detection" content="telephone=no" />
     <!-- 링크 공유 미리보기 (카카오톡·메신저 등) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="휴앤서관" />

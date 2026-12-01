@@ -16,10 +16,12 @@ interface Conn {
   lastEmote: number;
   opened: number; // 연결된 시각
   lines?: number; // 빈도 제한 창 안에서 받은 필사 줄 수
+  who?: string; // 보낸 곳 요약 (같은 곳에서 너무 많이 붙지 않게)
   satAt?: number; // 앉은 시각 (책탑 높이: 나중에 들어온 사람에게 "몇 초째" 로 알려 줌)
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
+const PER_WHO = 4; // 한 열람실에 같은 곳(같은 공인 주소)에서 붙을 수 있는 수. 넘으면 다음 열람실로 (시험할 땐 변수 PER_WHO 로 늘림)
 const LOBBY_EVERY_MS = 10 * 60_000; // 사람이 있는 동안 안내 데스크에 인원을 다시 알리는 간격
 
 const RATE_WINDOW_MS = 10_000;
@@ -40,15 +42,18 @@ export class Room extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const room = Number(new URL(request.url).searchParams.get("room")) || 1;
+    const who = request.headers.get("x-hyu-who") ?? "";
+    const sameWho = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Conn | null)?.who === who).length;
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
 
-    if (this.ctx.getWebSockets().length > ROOM_CAPACITY) {
+    const perWho = Number((this.env as Env & { PER_WHO?: string }).PER_WHO) || PER_WHO;
+    if (this.ctx.getWebSockets().length > ROOM_CAPACITY || (who && sameWho >= perWho)) {
       this.send(server, { t: "full", room });
       server.close(4001, "full");
       return new Response(null, { status: 101, webSocket: client });
     }
-    const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0, opened: Date.now() };
+    const conn: Conn = { room, peer: null, win: Date.now(), n: 0, lastEmote: 0, opened: Date.now(), who };
     server.serializeAttachment(conn);
     // 인사 없는 연결 정리 예약 (더 이른 예약이 있으면 그대로)
     const at = await this.ctx.storage.getAlarm();

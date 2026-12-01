@@ -18,9 +18,17 @@
 
 * { box-sizing: border-box; }
 
+html {
+  /* 두 번 누르기 확대 막기 (300ms 기다림도 없앰) */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   height: 100%;
+  -webkit-tap-highlight-color: transparent;
   background: var(--deep);
   color: var(--paper);
   font-family: Galmuri11, sans-serif;
@@ -62,11 +70,28 @@ button {
 }
 
 #app {
+  /* 길게 누를 때 글자 선택·복사 메뉴가 뜨지 않게 (입력칸·읽기 본문은 아래에서 다시 허용) */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+input, textarea, .reader-page, .copy-paper {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* 손가락으로 누르기 쉽게: 터치 화면에서는 위쪽 버튼을 조금 크게 */
+@media (pointer: coarse) {
+  .chip { min-height: 36px; display: inline-flex; align-items: center; }
+  .room { min-height: 36px; padding: 6px 4px; }
+  .ghost { min-height: 40px; }
 }
 
 /* ── 상단 ───────────────────────────── */

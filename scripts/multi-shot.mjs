@@ -42,7 +42,7 @@ let server = null;
 if (!SITE) {
   // 지난 시험의 열람실 기록이 섞이지 않게 매번 빈 저장소로
   const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
-  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key",
+  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key", "--var", "PER_WHO:100",
     "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
@@ -185,13 +185,36 @@ const fbPost = (page, text) =>
     (t) => fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "바라요", text: t }) }).then((r) => r.json()),
     text,
   );
-const fb1 = await fbPost(A.page, "시험 의견: 라운지 좋아요 <b>굵게</b>");
-const fb2 = await fbPost(A.page, "두 번째");
-ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
+// 실제 사이트에서는 의견을 보내지 않는다 (운영자 의견함에 시험 글이 쌓이지 않게)
 if (!SITE) {
-  const bad = await fetch(`${BASE}/feedback?key=wrong`);
-  const page = await (await fetch(`${BASE}/feedback?key=test-key`)).text();
-  ok(bad.status === 403 && page.includes("시험 의견") && page.includes("&#60;b&#62;"), "운영자 의견함: 비밀값이 맞아야 보이고, 적은 글자는 그대로(태그 무력화) 보임");
+  const fb1 = await fbPost(A.page, "시험 의견: 라운지 좋아요 <b>굵게</b>");
+  const fb2 = await fbPost(A.page, "두 번째");
+  ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
+  // 의견함: 비밀값 → 쿠키, 주소에서 비밀값을 지움
+  const bad = await fetch(`${BASE}/feedback?key=wrong`, { redirect: "manual" });
+  const ask = await fetch(`${BASE}/feedback`);
+  const login = await fetch(`${BASE}/feedback?key=test-key`, { redirect: "manual" });
+  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  const viaForm = await fetch(`${BASE}/feedback`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { Origin: BASE, "content-type": "application/x-www-form-urlencoded" },
+    body: "key=test-key",
+  });
+  const page = await (await fetch(`${BASE}/feedback`, { headers: { Cookie: cookie } })).text();
+  ok(
+    bad.status === 403 && ask.status === 200 && (await ask.text()).includes('type="password"') &&
+      login.status === 303 && login.headers.get("location") === "/feedback" && /HttpOnly/.test(login.headers.get("set-cookie") ?? "") &&
+      viaForm.status === 303,
+    "의견함: 틀린 비밀값은 거절, 맞으면 쿠키를 주고 주소에서 비밀값을 지움 (양식으로도 들어감)",
+  );
+  ok(page.includes("시험 의견") && page.includes("&#60;b&#62;"), "의견함 목록: 적은 글자는 그대로(태그 무력화) 보임");
+  const forged = await fetch(`${BASE}/feedback`, { headers: { Cookie: "hyu_fb=aaaa" } });
+  ok(!(await forged.text()).includes("시험 의견"), "가짜 쿠키로는 의견함이 열리지 않음");
+  // 보안 헤더
+  const home = await fetch(`${BASE}/`);
+  const csp = home.headers.get("content-security-policy") ?? "";
+  ok(csp.includes("frame-ancestors 'none'") && home.headers.get("x-content-type-options") === "nosniff", "화면에 보안 헤더(CSP·nosniff) 붙음");
   for (let i = 0; i < 20 && !mails.length; i++) await new Promise((r) => setTimeout(r, 250));
   const m = mails[0];
   ok(
@@ -199,6 +222,10 @@ if (!SITE) {
       m.body.subject.includes("바라요") && m.body.text.includes("시험 의견") && m.body.from.includes("onboarding@resend.dev"),
     `의견이 오면 운영자 메일로 바로 보냄 (제목: ${m?.body.subject})`,
   );
+  // 비밀값을 여러 번 틀리면 잠시 막힘
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await fetch(`${BASE}/feedback?key=nope${i}`, { redirect: "manual" })).status;
+  ok(last === 429, `비밀값을 여러 번 틀리면 잠시 막힘 (${last})`);
 }
 
 // B 가 문을 지나 라운지로 가면 A 화면에서도 라운지에 있음

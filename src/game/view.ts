@@ -1,9 +1,10 @@
-// 화면 맞추기: HD 그림(480x288)을 정수배로 키워 화면에 그리고,
+// 화면 맞추기: HD 그림을 정수배로 키워 화면에 그리고,
 // 휴대폰처럼 좁은 화면에서는 크게 확대해서 내 캐릭터를 따라간다.
-// 위치(카메라·터치)는 논리 좌표(320x192). 그림 1px = 논리 1/1.5px.
+// 한 번에 방 하나(bounds)만 보이고, 다른 방으로 넘어가면 어두워졌다 밝아지며 바뀐다(게임처럼).
+// 위치(카메라·터치)는 논리 좌표. 그림 1px = 논리 1/1.5px.
 
-import { ROOM_W, ROOM_H } from "./world";
-import { ART_W, ART_H, ART, READ_ART_W } from "../art/hd/px";
+import { ROOM_H, ZONES } from "./world";
+import { ART_W, ART_H, ART, SCREEN_ART_W } from "../art/hd/px";
 import type { Label } from "./scene";
 import type { Point } from "./path";
 
@@ -20,6 +21,13 @@ export class View {
   private offY = 0;
   private dpr = 1;
   private ctx: CanvasRenderingContext2D;
+  /** 지금 보이는 방 (논리 x 범위) */
+  bounds = ZONES.reading;
+  private next: { x0: number; x1: number } | null = null;
+  private fadeAt = 0;
+  private snapNext = false;
+  private reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  static readonly FADE_MS = 420;
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
@@ -35,30 +43,67 @@ export class View {
     const W = this.canvas.width;
     const H = this.canvas.height;
     // 한 관 전체(열람실+라운지)는 넓으니 열람실 너비를 기준으로 맞추고, 나머지는 카메라가 따라간다
-    const fit = Math.floor(Math.min(W / READ_ART_W, H / ART_H));
+    const fit = Math.floor(Math.min(W / SCREEN_ART_W, H / ART_H));
     const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / CHAR_ART_PX);
     // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게
-    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (READ_ART_W / 2)));
+    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (SCREEN_ART_W / 2)));
     this.artScale = Math.max(1, fit, minScale, fillHeight);
     this.scale = this.artScale * ART;
     this.ctx.imageSmoothingEnabled = false;
   }
 
-  /** 카메라를 target(내 캐릭터) 쪽으로 부드럽게 */
+  /** 다른 방으로: 화면이 어두워졌다가, 가장 어두울 때 방이 바뀌고 다시 밝아진다 */
+  goToRoom(b: { x0: number; x1: number }) {
+    if (b === this.bounds && !this.next) return;
+    if (this.reduce) {
+      this.bounds = b;
+      this.snapNext = true;
+      return;
+    }
+    this.next = b;
+    this.fadeAt = performance.now();
+  }
+
+  /** 지금 전환 중인 어둠 정도 (0~1) */
+  private fade(): number {
+    if (!this.next && this.fadeAt === 0) return 0;
+    const t = (performance.now() - this.fadeAt) / View.FADE_MS;
+    if (t >= 0.5 && this.next) {
+      this.bounds = this.next;
+      this.next = null;
+      this.snapNext = true;
+    }
+    if (t >= 1) {
+      this.fadeAt = 0;
+      return 0;
+    }
+    return t < 0.5 ? t * 2 : (1 - t) * 2;
+  }
+
+  /** 카메라를 target(내 캐릭터) 쪽으로 부드럽게 (지금 방 안에서만) */
   follow(target: Point, dt: number) {
     const viewW = this.canvas.width / this.scale;
     const viewH = this.canvas.height / this.scale;
-    const goalX = viewW >= ROOM_W ? 0 : clamp(target.x - viewW / 2, 0, ROOM_W - viewW);
+    const { x0, x1 } = this.bounds;
+    const w = x1 - x0;
+    const goalX = viewW >= w ? x0 - (viewW - w) / 2 : clamp(target.x - viewW / 2, x0, x1 - viewW);
     const goalY = viewH >= ROOM_H ? 0 : clamp(target.y - 10 - viewH / 2, 0, ROOM_H - viewH);
-    const k = Math.min(1, dt * 10); // 빨리 걸어도 카메라가 뒤처지지 않게
+    const k = this.snapNext ? 1 : Math.min(1, dt * 10); // 빨리 걸어도 카메라가 뒤처지지 않게
+    this.snapNext = false;
     this.camX += (goalX - this.camX) * k;
     this.camY += (goalY - this.camY) * k;
-    this.offX = viewW >= ROOM_W ? Math.floor((this.canvas.width - ROOM_W * this.scale) / 2) : 0;
+    this.offX = 0;
     this.offY = viewH >= ROOM_H ? Math.floor((this.canvas.height - ROOM_H * this.scale) / 2) : 0;
   }
 
   snap(target: Point) {
+    this.snapNext = true;
     this.follow(target, 1);
+  }
+
+  /** 지금 보이는 방 안인지 (다른 방은 눌러도 반응하지 않게) */
+  inView(x: number): boolean {
+    return x >= this.bounds.x0 && x < this.bounds.x1 && !this.next;
   }
 
   /** 화면 터치 위치(CSS px) → 방 좌표 */
@@ -85,8 +130,15 @@ export class View {
     // 픽셀이 흔들리지 않게 카메라를 방 1px 단위 대신 기기 1px 단위로 맞춤
     const sx = Math.round(this.camX * scale);
     const sy = Math.round(this.camY * scale);
+    const fade = this.fade();
     ctx.save();
     ctx.translate(this.offX - sx, this.offY - sy);
+    // 지금 방만 보이게 잘라서 그림
+    const bx0 = Math.round(this.bounds.x0 * scale);
+    const bw = Math.round((this.bounds.x1 - this.bounds.x0) * scale);
+    ctx.beginPath();
+    ctx.rect(bx0, 0, bw, Math.round(ROOM_H * scale));
+    ctx.clip();
     ctx.drawImage(art, 0, 0, ART_W * this.artScale, ART_H * this.artScale);
 
     ctx.textAlign = "center";
@@ -94,6 +146,7 @@ export class View {
     const fontPx = Math.round(12 * this.dpr);
     ctx.font = `${fontPx}px Galmuri11`;
     for (const l of labels) {
+      if (l.x < this.bounds.x0 || l.x >= this.bounds.x1) continue;
       const x = Math.round(l.x * scale);
       const y = Math.round(l.y * scale);
       const padX = 5 * this.dpr;
@@ -105,6 +158,10 @@ export class View {
       ctx.fillText(l.text, x, y);
     }
     ctx.restore();
+    if (fade > 0) {
+      ctx.fillStyle = `rgba(20, 14, 16, ${fade.toFixed(3)})`;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
   }
 }
 

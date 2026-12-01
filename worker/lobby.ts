@@ -11,7 +11,7 @@ export interface Feedback {
   text: string;
 }
 const FEEDBACK_KEEP = 1000; // 가장 최근 의견만 남김
-const FEEDBACK_PER_DAY = 300; // 하루에 받는 의견 수 (넘치면 장난으로 봄)
+const FEEDBACK_PER_DAY = 100; // 하루에 받는 의견 수 (메일 무료 한도와 같게, 넘치면 장난으로 봄)
 const FEEDBACK_GAP_MS = 30_000; // 한 사람이 다시 보내려면
 
 type Day = LobbySnapshot["today"];
@@ -43,21 +43,16 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** 열람실 인원 알림 (0 이면 목록에서 뺌) */
-  async report(room: number, count: number) {
+  async report(room: number, count: number, visited = false) {
     if (count > 0) this.rooms[room] = { count, at: Date.now() };
     else delete this.rooms[room];
-    await this.ctx.storage.put("rooms", this.rooms);
+    if (visited) this.today().visits++;
+    await this.ctx.storage.put(visited ? { rooms: this.rooms, day: this.day } : { rooms: this.rooms });
   }
 
-  /** 누군가 열람실에 들어옴 */
-  async visit() {
-    this.today().visits++;
-    await this.ctx.storage.put("day", this.day);
-  }
-
-  /** 필사 한 줄 */
-  async addLine() {
-    this.today().lines++;
+  /** 필사 n 줄 */
+  async addLines(n: number) {
+    this.today().lines += n;
     await this.ctx.storage.put("day", this.day);
   }
 

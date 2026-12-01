@@ -3,6 +3,7 @@
 // 사용: npm run shot:multi                → 로컬 서버(wrangler dev)를 직접 띄워서 점검
 //      SITE_URL=https://... node scripts/multi-shot.mjs → 배포된 사이트 점검 (정원 시험은 건너뜀)
 import { spawn } from "node:child_process";
+import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,11 +24,26 @@ const BASE = SITE ?? `http://localhost:${PORT}`;
 const PREFIX = SITE ? "live-multi" : "multi";
 mkdirSync("shots", { recursive: true });
 
+// 메일 보내기(Resend) 대신 받아 보는 가짜 서버: Worker 가 무엇을 보냈는지 확인
+const mails = [];
+const MAIL_PORT = 8799;
+const mailServer = SITE
+  ? null
+  : createHttpServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        mails.push({ auth: req.headers.authorization, body: JSON.parse(body || "{}") });
+        res.writeHead(200, { "content-type": "application/json" }).end('{"id":"test"}');
+      });
+    }).listen(MAIL_PORT);
+
 let server = null;
 if (!SITE) {
   // 지난 시험의 열람실 기록이 섞이지 않게 매번 빈 저장소로
   const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
-  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key"], {
+  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key",
+    "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -176,6 +192,13 @@ if (!SITE) {
   const bad = await fetch(`${BASE}/feedback?key=wrong`);
   const page = await (await fetch(`${BASE}/feedback?key=test-key`)).text();
   ok(bad.status === 403 && page.includes("시험 의견") && page.includes("&#60;b&#62;"), "운영자 의견함: 비밀값이 맞아야 보이고, 적은 글자는 그대로(태그 무력화) 보임");
+  for (let i = 0; i < 20 && !mails.length; i++) await new Promise((r) => setTimeout(r, 250));
+  const m = mails[0];
+  ok(
+    mails.length === 1 && m.auth === "Bearer test-resend" && m.body.to?.[0] === "owner@example.test" &&
+      m.body.subject.includes("바라요") && m.body.text.includes("시험 의견") && m.body.from.includes("onboarding@resend.dev"),
+    `의견이 오면 운영자 메일로 바로 보냄 (제목: ${m?.body.subject})`,
+  );
 }
 
 // B 가 문을 지나 라운지로 가면 A 화면에서도 라운지에 있음
@@ -240,6 +263,7 @@ ok((await A.page.textContent("#room-name")) === `${target}관 열람실`, `A 가
 await A.ctx.close();
 await browser.close();
 if (server) process.kill(-server.pid);
+mailServer?.close();
 if (problems.length) {
   console.error("브라우저 오류:\n" + problems.join("\n"));
   failed++;

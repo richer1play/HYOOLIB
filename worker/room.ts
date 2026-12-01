@@ -25,7 +25,7 @@ const LOBBY_EVERY_MS = 10 * 60_000; // 사람이 있는 동안 안내 데스크�
 const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 40; // 10초에 40개 넘게 보내면 연결을 끊는다
 const EMOTE_GAP_MS = 1500; // 손 흔들기·차 건네기는 1.5초에 한 번
-const LINES_MAX = 6; // 10초에 셀 수 있는 필사 줄 (손으로 쓰는 빠르기보다 넉넉히). 넘는 건 세지 않음
+const LINES_MAX = 30; // 10초에 셀 수 있는 필사 줄 (화면이 모아서 보내므로 넉넉히). 넘는 건 세지 않음
 
 export class Room extends DurableObject<Env> {
   // 안내 데스크로 가는 길은 하나만 써서 알림이 보낸 순서대로 도착하게 한다
@@ -135,11 +135,13 @@ export class Room extends DurableObject<Env> {
         c.lastEmote = now;
         this.broadcast({ t: "emote", id: p.id, k: m.k, ...(m.to ? { to: m.to } : {}) }, ws);
         break;
-      case "line":
-        if ((c.lines ?? 0) >= LINES_MAX) break;
-        c.lines = (c.lines ?? 0) + 1;
-        this.ctx.waitUntil(this.lobby.addLine().catch(() => {}));
+      case "line": {
+        const n = Math.min(m.n, LINES_MAX - (c.lines ?? 0));
+        if (n <= 0) break;
+        c.lines = (c.lines ?? 0) + n;
+        this.ctx.waitUntil(this.lobby.addLines(n).catch(() => {}));
         break;
+      }
       case "hello":
         break; // 이미 들어와 있음
     }
@@ -200,8 +202,7 @@ export class Room extends DurableObject<Env> {
   /** 안내 데스크에 이 열람실 인원을 알림 (실패해도 열람실은 그대로) */
   private async tellLobby(room: number, joined: boolean) {
     try {
-      await this.lobby.report(room, this.peers().length);
-      if (joined) await this.lobby.visit();
+      await this.lobby.report(room, this.peers().length, joined); // 인원 알림 + 발걸음을 한 번에 (요청 수 아끼기)
     } catch {
       /* 안내 데스크가 잠깐 안 돼도 무시 */
     }

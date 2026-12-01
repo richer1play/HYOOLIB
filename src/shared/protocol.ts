@@ -40,7 +40,7 @@ export type ClientMsg =
   | { t: "stand" }
   | { t: "status"; s: StatusId | null; book?: string }
   | { t: "emote"; k: EmoteId; to?: string }
-  | { t: "line" }; // 필사 한 줄 (글자는 보내지 않음)
+  | { t: "line"; n: number }; // 필사 n줄 (모아서 보냄, 글자는 보내지 않음)
 
 export type ServerMsg =
   | { t: "welcome"; id: string; room: number; peers: PeerState[] }
@@ -123,7 +123,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return { t: "emote", k: m.k as EmoteId, ...(m.to ? { to: m.to as string } : {}) };
     }
     case "line":
-      return { t: "line" };
+      return isInt(m.n, 1, 30) ? { t: "line", n: m.n } : null;
     default:
       return null;
   }

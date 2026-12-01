@@ -1,8 +1,9 @@
 // 휴앤서관 한 관(館)의 배치 (좌표만). 화면(src/)과 서버(worker/)가 함께 쓴다 — 그림 코드는 넣지 않는다.
-// 왼쪽은 열람실(0~320), 칸막이 벽(320~328)의 문을 지나 오른쪽은 북카페 라운지(328~560).
+// 좌표는 이어져 있지만 화면에서는 방 하나씩만 보인다(게임처럼 문을 지나면 화면 전환):
+// 왼쪽 열람실(0~324), 칸막이 벽(320~328)의 문, 오른쪽 북카페 라운지(324~648).
 // 위쪽 72px 은 벽(서가·창문·벽난로), 아래는 나무 바닥.
 
-export const ROOM_W = 560;
+export const ROOM_W = 648;
 export const ROOM_H = 192;
 export const FLOOR_Y = 72;
 
@@ -14,7 +15,13 @@ export const LOUNGE_X = WALL_X + WALL_W;
 
 export type Zone = "reading" | "lounge";
 export const ZONE_NAME: Record<Zone, string> = { reading: "열람실", lounge: "라운지" };
-export const zoneAt = (x: number): Zone => (x < WALL_X + WALL_W / 2 ? "reading" : "lounge");
+const SPLIT = WALL_X + WALL_W / 2;
+/** 화면에 보이는 방 범위 (논리 x). 문 너머가 조금 보이도록 칸막이보다 6px 더 */
+export const ZONES: Record<Zone, { x0: number; x1: number }> = {
+  reading: { x0: 0, x1: WALL_X + WALL_W + 6 },
+  lounge: { x0: WALL_X - 6, x1: ROOM_W },
+};
+export const zoneAt = (x: number): Zone => (x < SPLIT ? "reading" : "lounge");
 
 /** 책상 위치. 좌석은 책상마다 북쪽 4개(정면이 보임) + 남쪽 4개(뒷모습). */
 export const TABLES = [
@@ -35,17 +42,18 @@ export interface Seat {
 
 /** 라운지 (북카페) */
 export const LOUNGE = {
-  shelf: { x: 334, w: 64 }, // 뒷벽 책장
-  fire: { x: 420, w: 48 }, // 뒷벽 벽난로
-  bar: { x: 510, y: 84, w: 46 }, // 차 바 (상판 위쪽)
-  coffee: { x: 424, y: 114, w: 40 }, // 낮은 탁자
-  sofa: { x: 414, y: 150, w: 60 }, // 벽난로를 보는 소파 (앉는 면)
+  shelf: { x: 336, w: 64 }, // 뒷벽 책장 (왼쪽)
+  shelf2: { x: 522, w: 56 }, // 뒷벽 책장 (오른쪽)
+  fire: { x: 464, w: 48 }, // 뒷벽 벽난로 (가운데)
+  bar: { x: 590, y: 84, w: 50 }, // 차 바 (상판 위쪽)
+  coffee: { x: 468, y: 114, w: 40 }, // 낮은 탁자
+  sofa: { x: 458, y: 150, w: 60 }, // 벽난로를 보는 소파 (앉는 면)
   armchairs: [
-    { x: 398, y: 102 },
-    { x: 488, y: 102 },
+    { x: 440, y: 102 },
+    { x: 536, y: 102 },
   ],
-  lamp: { x: 376, y: 98 }, // 스탠드 조명
-  plant: { x: 540, y: 150 },
+  lamp: { x: 418, y: 98 }, // 스탠드 조명
+  plant: { x: 620, y: 150 },
 };
 
 export const SEATS: Seat[] = [

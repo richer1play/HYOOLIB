@@ -11,7 +11,7 @@ import { setModal } from "./ui/inert";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
-import { seatAt, spotAt, SEATS, SPAWN, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
+import { seatAt, spotAt, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
 import { Net } from "./net/client";
 import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
@@ -363,6 +363,7 @@ function startRoom() {
     if (me.seat) me.stand();
     else if (me.seatClaim) me.cancelSit();
     me.placeAt(SPAWN.x, SPAWN.y);
+    view.bounds = ZONES[zoneAt(SPAWN.x)];
     view.snap({ x: me.x, y: me.y });
     syncDock(me);
     greet = true;
@@ -472,8 +473,18 @@ function startRoom() {
     sendStatus();
     syncDock(me);
   };
-  copy.onLine = () => net.send({ t: "line" });
+  // 필사 줄 수는 모아 두었다가 필사를 닫을 때·1분마다·창을 닫을 때 한 번에 보낸다 (서버 요청 아끼기)
+  let linesPending = 0;
+  const flushLines = () => {
+    if (!linesPending || net.state !== "online") return;
+    net.send({ t: "line", n: Math.min(30, linesPending) });
+    linesPending = Math.max(0, linesPending - 30);
+  };
+  copy.onLine = () => linesPending++;
+  setInterval(flushLines, 60_000);
+  addEventListener("pagehide", flushLines);
   copy.onClose = () => {
+    flushLines();
     if (beforeCopy && me.seat && me.status === "writing") {
       me.status = beforeCopy.s && beforeCopy.s !== "writing" ? beforeCopy.s : "reading";
       me.book = beforeCopy.s === "reading" ? beforeCopy.book : null;
@@ -552,6 +563,7 @@ function startRoom() {
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) return;
     downAt = null;
     const w = view.toWorld(e.clientX, e.clientY);
+    if (!view.inView(w.x)) return; // 다른 방(화면 밖)이나 전환 중
 
     // 1) 다른 사람 → 이름과 행동 / 2) 나 → 모두에게 손 흔들기
     const person = [...peers.values()].filter((a) => a.contains(w.x, w.y)).sort((a, b) => b.y - a.y)[0];
@@ -689,6 +701,7 @@ function startRoom() {
     const z = zoneAt(me.x);
     if (z !== zone) {
       zone = z;
+      view.goToRoom(ZONES[z]);
       updatePresence();
       toast(z === "lounge" ? "라운지예요. 벽난로 앞에서 차 한 잔 하며 쉬어 가세요." : "열람실이에요. 조용히 읽고 공부하는 곳이에요.");
     }
@@ -819,6 +832,8 @@ function openSpot(spot: Spot, scene: Scene) {
     case "bar":
       onTea();
       break;
+    case "door":
+      break; // 문을 지나면 화면이 바뀐다 (zone 바뀔 때)
   }
 }
 

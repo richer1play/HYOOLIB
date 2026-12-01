@@ -50,15 +50,27 @@ export function partitionHD(p: Px) {
   // 문지방
   p.rect(x - 2, d0, w + 4, d1 - d0, K.woodM);
   for (let y = d0 + 3; y < d1; y += 6) p.hline(x - 1, y, w + 2, K.wood);
-  // 문 위 작은 표지판: 찻잔 (라운지)
-  const sy = d0 - 26;
-  p.rect(x - 4, sy, w + 8, 12, K.woodD);
-  p.rect(x - 3, sy + 1, w + 6, 10, "#f6ecd6");
-  p.rect(x + 1, sy + 4, 7, 5, "#b4544a");
-  p.vline(x + 8, sy + 5, 2, "#b4544a");
-  p.px(x + 9, sy + 5, "#b4544a");
-  p.px(x + 3, sy + 2, "#c8c0b0");
-  p.px(x + 5, sy + 2, "#c8c0b0");
+  // 문 앞 발판 (양쪽) + 표지판: 열람실 쪽엔 찻잔과 →, 라운지 쪽엔 책과 ←
+  const my = d0 + 6;
+  const mh = d1 - d0 - 12;
+  p.rect(x - 16, my, 14, mh, "#7a2e3a");
+  p.rect(x - 15, my + 1, 12, mh - 2, "#9a4048");
+  p.rect(x + w + 2, my, 14, mh, "#3a5e50");
+  p.rect(x + w + 3, my + 1, 12, mh - 2, "#4f7a6a");
+  // 문 위에 매단 표지판: 왼쪽 책(열람실) · 오른쪽 찻잔(라운지)
+  const sy = d0 - 28;
+  const sx = x + w / 2 - 13;
+  p.vline(sx + 5, sy - 6, 6, OUT);
+  p.vline(sx + 20, sy - 6, 6, OUT);
+  p.rect(sx, sy, 26, 14, K.woodD);
+  p.rect(sx + 1, sy + 1, 24, 12, "#f6ecd6");
+  p.rect(sx + 3, sy + 4, 8, 6, "#3f6e52");
+  p.vline(sx + 7, sy + 4, 6, "#f6ecd6");
+  p.px(sx + 13, sy + 7, OUT);
+  p.rect(sx + 15, sy + 5, 6, 5, "#b4544a");
+  p.vline(sx + 21, sy + 6, 2, "#b4544a");
+  p.px(sx + 22, sy + 6, "#b4544a");
+  p.px(sx + 17, sy + 3, "#c8c0b0");
 }
 
 function bricks(p: Px, x: number, y: number, w: number, h: number) {
@@ -90,6 +102,7 @@ export function loungeBackgroundHD(p: Px, xmas: boolean) {
   p.rect(x0, 105, w, 3, K.beam);
   // 책장
   bookshelfHD(p, A(LOUNGE.shelf.x), 12, A(LOUNGE.shelf.w), 96, 21);
+  bookshelfHD(p, A(LOUNGE.shelf2.x), 12, A(LOUNGE.shelf2.w), 96, 33);
 
   // 벽난로 위 그림 (밤바다와 달)
   const fx = FIRE.x;

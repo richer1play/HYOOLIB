@@ -3,6 +3,7 @@
 //   /api/rooms     관 목록과 오늘의 숫자
 //   /api/feedback  의견 보내기 (POST)
 //   /feedback      운영자만 보는 의견 목록 (?key=비밀값, 비밀값 FEEDBACK_KEY 는 Cloudflare 대시보드에서 설정)
+// 의견이 오면 운영자 메일로 바로 보낸다 (Resend, 비밀값 RESEND_API_KEY · FEEDBACK_TO). 비밀값이 없으면 의견함에만 남는다.
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
 import type { Feedback } from "./lobby";
@@ -38,6 +39,34 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
+interface MailEnv {
+  RESEND_API_KEY?: string;
+  FEEDBACK_TO?: string; // 받을 메일 주소 (공개 저장소에 적지 않도록 비밀값으로)
+  RESEND_URL?: string; // 시험용 (기본: Resend API)
+  FEEDBACK_KEY?: string;
+}
+
+/** 의견을 운영자 메일로. 실패해도 의견은 이미 의견함에 저장돼 있다 */
+async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text: string }, host: string) {
+  if (!env.RESEND_API_KEY || !env.FEEDBACK_TO) return;
+  const when = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+  const head = fb.text.replace(/\s+/g, " ").slice(0, 40);
+  try {
+    await fetch(env.RESEND_URL ?? "https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: "휴앤서관 의견함 <onboarding@resend.dev>",
+        to: [env.FEEDBACK_TO],
+        subject: `[휴앤서관 의견] ${fb.kind ?? "의견"} · ${head}`,
+        text: `${when} (한국 시각)\n종류: ${fb.kind ?? "-"}\n\n${fb.text}\n\n— 휴앤서관 의견함 · 모아 보기: https://${host}/feedback?key=…`,
+      }),
+    });
+  } catch {
+    /* 메일이 안 가도 의견함에는 남아 있음 */
+  }
+}
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function feedbackPage(items: Feedback[]): string {
@@ -56,7 +85,7 @@ h1{font-size:20px;color:#ffd98c}ul{list-style:none;padding:0;max-width:720px}li{
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/rooms") {
       // 열람실 목록과 오늘의 숫자 (안내 데스크)
@@ -81,10 +110,11 @@ export default {
       const fb = parseFeedback(body);
       if (!fb) return Response.json({ ok: false, reason: "bad" }, { status: 400 });
       const r = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
+      if (r === "ok") ctx.waitUntil(mailFeedback(env, fb, url.host));
       return Response.json({ ok: r === "ok", reason: r }, { status: r === "ok" ? 200 : 429 });
     }
     if (url.pathname === "/feedback") {
-      const secret = (env as Env & { FEEDBACK_KEY?: string }).FEEDBACK_KEY;
+      const secret = (env as Env & MailEnv).FEEDBACK_KEY;
       if (!secret) return new Response("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", { status: 404 });
       if (!(await sameSecret(url.searchParams.get("key") ?? "", secret))) return new Response("forbidden", { status: 403 });
       const items = await env.LOBBY.getByName("lobby").listFeedback(300);

@@ -2,11 +2,11 @@
 // 그림은 art/room.ts, 여기는 좌표와 충돌만.
 
 import {
-  ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, LOUNGE, WALL_X, WALL_W, DOOR, zoneAt, ZONE_NAME, type Seat, type Zone,
+  ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, LOUNGE, WALL_X, WALL_W, DOOR, ZONES, zoneAt, ZONE_NAME, type Seat, type Zone,
 } from "../shared/layout";
 import { SEASON } from "../state/season";
 
-export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN, PROPS, LOUNGE, zoneAt, ZONE_NAME };
+export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN, PROPS, LOUNGE, ZONES, zoneAt, ZONE_NAME };
 export type { Seat, Zone };
 
 /** 캐릭터 발 위치 기준으로 못 가는 사각형들 */
@@ -77,7 +77,7 @@ export function seatSpritePos(s: Seat): { x: number; y: number } {
 
 // ── 누를 수 있는 것들 ───────────────────────────────
 
-export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate" | "fire" | "bar";
+export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate" | "fire" | "bar" | "door";
 
 interface SpotDef {
   id: Spot;
@@ -95,6 +95,10 @@ export const SPOTS: SpotDef[] = [
   { id: "window", hit: { x: 126, y: 8, w: 68, h: 64 }, approach: { x: 160, y: 86 } },
   // 라운지
   { id: "shelf", hit: { x: LOUNGE.shelf.x, y: 8, w: LOUNGE.shelf.w, h: 64 }, approach: { x: LOUNGE.shelf.x + 30, y: 86 } },
+  { id: "shelf", hit: { x: LOUNGE.shelf2.x, y: 8, w: LOUNGE.shelf2.w, h: 64 }, approach: { x: LOUNGE.shelf2.x + 26, y: 86 } },
+  // 문: 누르면 건너편 방으로 걸어간다 (지나가는 순간 화면 전환)
+  { id: "door", hit: { x: WALL_X - 18, y: DOOR.y0 - 22, w: 22, h: DOOR.y1 - DOOR.y0 + 30 }, approach: { x: WALL_X + WALL_W + 14, y: (DOOR.y0 + DOOR.y1) / 2 } },
+  { id: "door", hit: { x: WALL_X + WALL_W - 4, y: DOOR.y0 - 22, w: 22, h: DOOR.y1 - DOOR.y0 + 30 }, approach: { x: WALL_X - 14, y: (DOOR.y0 + DOOR.y1) / 2 } },
   { id: "fire", hit: { x: LOUNGE.fire.x, y: 20, w: LOUNGE.fire.w, h: 56 }, approach: { x: LOUNGE.fire.x + 24, y: 104 } },
   { id: "bar", hit: { x: LOUNGE.bar.x - 4, y: 14, w: LOUNGE.bar.w + 8, h: 76 }, approach: { x: LOUNGE.bar.x + 23, y: 118 } },
 ];

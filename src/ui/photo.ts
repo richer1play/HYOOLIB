@@ -1,7 +1,8 @@
 // 사진 남기기: 지금 열람실 장면(이름표 없이)을 두 배로 키우고 아래에 한 줄 띠를 붙인다.
 // 이름표를 빼는 건 다른 사람의 별명이 사진에 남지 않게 하려는 것.
 
-import { READ_ART_W } from "../art/hd/px";
+import { A } from "../art/hd/px";
+import { ZONES } from "../shared/layout";
 
 const BAND = 88; // 아래 띠: 장소·날짜 한 줄 + 주소 한 줄
 
@@ -11,10 +12,10 @@ export function photoCaption(room: number, place: string, d = new Date()): strin
   return `휴앤서관 ${room}관 ${place} · ${d.getMonth() + 1}월 ${d.getDate()}일 ${part}`;
 }
 
-/** zone: 지금 있는 공간만 잘라서 찍는다 (열람실 0~480, 라운지 480~840, HD 좌표) */
+/** zone: 지금 있는 방만 잘라서 찍는다 */
 export function makePhoto(art: HTMLCanvasElement, caption: string, zone: "reading" | "lounge" = "reading"): Promise<Blob> {
-  const sx = zone === "reading" ? 0 : READ_ART_W;
-  const sw = zone === "reading" ? READ_ART_W : art.width - READ_ART_W;
+  const sx = A(ZONES[zone].x0);
+  const sw = A(ZONES[zone].x1) - sx;
   const W = sw * 2;
   const H = art.height * 2;
   const c = document.createElement("canvas");

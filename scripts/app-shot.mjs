@@ -197,11 +197,14 @@ async function run(name, contextOptions, query = "") {
   await page.keyboard.press("Escape");
 
   // 10-2) 문을 지나 라운지로 → 소파에 앉기 → 벽난로
-  await walkToSee(330, 128);
-  await tapWorld(334, 128);
+  await walkToSee(314, 128);
+  await tapWorld(314, 128); // 열람실 오른쪽 문 → 걸어가 문을 지나면 화면이 라운지로 바뀜
   await page.waitForFunction(() => document.getElementById("room-name").textContent.includes("라운지"), null, { timeout: 10000 });
-  await walkToSee(444, 140);
-  await tapWorld(444, 140); // 가운데 소파 자리
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10a-fade.png` }); // 전환 중 (어두워짐)
+  await page.waitForTimeout(600);
+  await walkToSee(488, 140);
+  await tapWorld(488, 140); // 가운데 소파 자리
   await page.waitForFunction(() => window.__hyu.me.seat?.id === "ls2", null, { timeout: 10000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b-lounge.png` });

@@ -22,7 +22,7 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
   layout.ts             한 관 배치: 열람실(0~320) | 칸막이·문 | 라운지(328~648). 화면엔 방 하나씩(ZONES), 문을 지나면 전환
   names.ts              자동 별명 목록 (서버는 이 목록의 이름만 받음)
   protocol.ts           메시지 형식, 정원(16), 입력 검사, 의견 보내기 검사
-  catalog.json / .ts    서가 작품 목록 (저작권 만료 작품만, 서버는 이 id 만 "읽는 중"으로 전달)
+  catalog.json / .ts    서가 작품 목록 (지금은 저작권이 가장 확실한 김소월 「진달래꽃」 한 편만, 서버는 이 id 만 "읽는 중"으로 전달)
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
 src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR)
 src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미, room 열람실·조명 지도, lounge 라운지·칸막이·문)
@@ -31,7 +31,7 @@ src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, i
   sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)
   xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌·문, path 길찾기, avatar 한 사람, scene 그리기, view 카메라·방 전환)
-src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts)
+src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts, 매일 밤 9시)
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
 src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트·기록 카드(photo.ts, 링크 없이 날짜·시각), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts)
 public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
@@ -56,6 +56,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
+- `npm run build && node scripts/promo-video.mjs` — 스레드용 세로 영상 shots/hyoolib-threads.mp4 (실제 화면을 1/30초씩 찍고 lofi 를 입힘)
 - `python3 scripts/fetch-books.py` — 서가 작품 원문 받기 (catalog.json 에 추가한 것만)
 - `node scripts/server-test.mjs` — `dev:full` 켠 상태에서 서버 규칙 시험 (이름 검사, 좌석, 빈도 제한 등)
 - `npm run shot:live` / `SITE_URL=https://hyoolib.richer1play.workers.dev node scripts/multi-shot.mjs` — 실제 사이트 점검

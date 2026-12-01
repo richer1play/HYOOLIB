@@ -323,7 +323,7 @@ function startRoom() {
   const emote = (k: EmoteId, to: Avatar | null) => {
     const now = performance.now();
     if (now - lastEmoteAt < 1600) {
-      toast("잠깐 쉬었다가 다시 해 보세요.");
+      toast("조금 있다가 다시 해 보세요.");
       return false;
     }
     lastEmoteAt = now;
@@ -495,7 +495,7 @@ function startRoom() {
       const share = $("#ph-share");
       share.hidden = false;
       share.addEventListener("click", () => {
-        navigator.share({ files: [file], title: "휴앤서관", text: `휴앤서관에서 잠깐 쉬었다 가요 ${location.origin}` }).catch(() => {});
+        navigator.share({ files: [file], title: "휴앤서관", text: `휴앤서관에서 함께 읽어요 ${location.origin}` }).catch(() => {});
       });
     }
     save.focus();
@@ -1126,12 +1126,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""):
   return e;
 }
 
-/** 이달의 추천: 겨울(12~2월)엔 눈·겨울 작품, 그 밖엔 날마다 바뀌는 세 편 */
+/** 이달의 추천: 겨울(12~2월)엔 눈·겨울 작품, 그 밖엔 날마다 바뀌는 세 편 (서가가 작으면 있는 만큼, 겹치지 않게) */
 function monthlyPicks(now = new Date()): Book[] {
   const m = now.getMonth();
-  if (m === 11 || m <= 1) return CATALOG.filter((b) => b.winter);
+  const winter = m === 11 || m <= 1 ? CATALOG.filter((b) => b.winter) : [];
+  if (winter.length) return winter;
   const day = Math.floor(now.getTime() / 86_400_000);
-  return [0, 1, 2].map((i) => CATALOG[(day * 3 + i * 7) % CATALOG.length]);
+  return [...new Set([0, 1, 2].map((i) => CATALOG[(day * 3 + i * 7) % CATALOG.length]))];
 }
 
 function bookGroup(title: string, books: Book[]): HTMLElement[] {
@@ -1156,9 +1157,11 @@ function openShelf(ownBookOption = false) {
   openSheet("shelf", "서가", "");
   const body = $("#sheet-body");
   body.append(el("p", "soon", "저작권이 끝난 우리 문학을 여기서 바로 읽을 수 있어요."));
-  body.append(...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks()));
-  body.append(...bookGroup("시", CATALOG.filter((b) => b.kind === "poem")));
-  body.append(...bookGroup("소설", CATALOG.filter((b) => b.kind === "story")));
+  if (CATALOG.length > 3) body.append(...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks())); // 서가가 작으면 같은 책이 두 번 보이지 않게
+  for (const [name, kind] of [["시", "poem"], ["소설", "story"]] as const) {
+    const books = CATALOG.filter((b) => b.kind === kind);
+    if (books.length) body.append(...bookGroup(name, books));
+  }
   if (ownBookOption) {
     const own = el("button", "ghost", "가져온 책을 읽을게요");
     own.type = "button";

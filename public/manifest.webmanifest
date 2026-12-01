@@ -1,7 +1,7 @@
 {
   "name": "휴앤서관",
   "short_name": "휴앤서관",
-  "description": "잠깐 쉬었다 가는 온라인 도서관",
+  "description": "조용히 오래 머무는 온라인 도서관",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

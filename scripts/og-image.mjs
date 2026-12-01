@@ -34,7 +34,7 @@ const dataUrl = await page.evaluate(async () => {
   ctx.fillText("휴앤서관", 120, 10);
   ctx.font = "24px Galmuri11";
   ctx.fillStyle = "#aab3cf";
-  ctx.fillText("잠깐 쉬었다 가는 온라인 도서관", 300, 18);
+  ctx.fillText("조용히 오래 머무는 온라인 도서관", 300, 18);
   return c.toDataURL("image/png");
 });
 writeFileSync("public/og.png", Buffer.from(dataUrl.split(",")[1], "base64"));

@@ -4,7 +4,7 @@
 
 import { CATALOG, type Book } from "../shared/catalog";
 
-export const TOGETHER_HOURS = [8, 22]; // 아침 8시, 밤 10시
+export const TOGETHER_HOURS = [21]; // 매일 밤 9시
 export const TOGETHER_MINUTES = 10;
 
 const forced = new URLSearchParams(location.search).get("together") === "1";

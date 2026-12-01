@@ -176,8 +176,7 @@ async function run(name, contextOptions, query = "") {
   }
   const copyCount = await page.textContent("#copy-count");
   await page.screenshot({ path: `shots/${PREFIX}-${name}-8-copy.png` });
-  await page.selectOption("#copy-poem", "eommaya");
-  await page.waitForFunction(() => window.__hyu.copy.currentText()?.includes("엄마야"), null, { timeout: 8000 });
+  // 남은 줄도 끝까지 (진달래꽃 12줄)
   while (await page.evaluate(() => window.__hyu.copy.currentText())) {
     const line = await page.evaluate(() => window.__hyu.copy.currentText());
     await page.keyboard.type(line, { delay: 5 });
@@ -190,7 +189,7 @@ async function run(name, contextOptions, query = "") {
   const note = await page.evaluate(() => `${document.getElementById("ph-img").naturalWidth}x${document.getElementById("ph-img").naturalHeight}`);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-8b-note.png` });
   await page.keyboard.press("Escape");
-  const copied = `${copyCount} → 엄마야 누나야 노트 ${note}`;
+  const copied = `${copyCount} → 진달래꽃 끝까지, 노트 ${note}`;
 
   // 9) 사진 남기기
   await page.click("#photo-btn");

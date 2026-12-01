@@ -236,7 +236,11 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   height: 21px;
   image-rendering: pixelated;
 }
-.status-chip { flex: 1; max-width: 120px; color: var(--paper); background: var(--shade); }
+/* 기록 버튼: 오늘 분 (숫자 폭이 흔들리지 않게), 도장을 받으면 도장 그림이 정사각형 */
+#record-btn span { font-variant-numeric: tabular-nums; }
+#record-btn.stamped img { width: 21px; height: 21px; }
+#record-btn.stamped span { color: var(--lamp); }
+.status-chip { flex: 1; min-width: 0; max-width: 120px; color: var(--paper); background: var(--shade); }
 .status-chip:hover { background: #4d8f62; }
 #stand-up { align-self: center; }
 @media (max-width: 400px) {

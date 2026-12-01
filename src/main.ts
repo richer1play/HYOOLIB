@@ -693,7 +693,7 @@ function startRoom() {
   $<HTMLImageElement>("#wave-btn img").src = icon("wave").toDataURL();
   $<HTMLImageElement>("#copy-btn img").src = icon("writing").toDataURL();
   $<HTMLImageElement>("#photo-btn img").src = uiIcon("photo").toDataURL();
-  $<HTMLImageElement>("#record-btn img").src = uiIcon("stamp").toDataURL();
+  syncRecordButton(Math.floor(todaySeconds / 60));
   $("#stand-up").addEventListener("click", () => {
     me.stand();
     net.send({ t: "stand" });
@@ -817,7 +817,24 @@ function updateHud() {
   chip.textContent = label;
   chip.classList.toggle("running", timer.running);
   $("#today").textContent = todayText();
+  syncRecordButton(minutes);
   if (sheetKind === "timer") updateTimerSheet();
+}
+
+/** 아래 독 '기록' 버튼: 휴대폰에서도 오늘 기록이 늘 보이게. 도장 전엔 "3/10분", 받은 뒤엔 "42분" + 오늘의 도장 */
+let recordStamped: boolean | null = null;
+function syncRecordButton(minutes: number) {
+  const btn = document.getElementById("record-btn");
+  if (!btn) return;
+  const stamped = todaySeconds >= STAMP_SECONDS;
+  const goal = STAMP_SECONDS / 60;
+  btn.querySelector("span")!.textContent = stamped ? `${minutes}분` : `${minutes}/${goal}분`;
+  btn.setAttribute("aria-label", `나의 열람 기록: 오늘 ${minutes}분${stamped ? ", 오늘의 도장 받음" : `, ${goal}분이면 도장`}`);
+  btn.classList.toggle("stamped", stamped);
+  if (stamped !== recordStamped) {
+    recordStamped = stamped;
+    btn.querySelector("img")!.src = (stamped ? stampSprite(dayNumber(new Date())) : uiIcon("stamp")).toDataURL();
+  }
 }
 
 function todayText() {

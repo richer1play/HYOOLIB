@@ -51,7 +51,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 나의 기록 → 의견 보내기 → 관 목록 → 함께 읽는 시간
+- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 나의 기록(독 버튼에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 의견함(빈도 제한·비밀값) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검

@@ -261,6 +261,9 @@ async function run(name, contextOptions, query = "") {
 
   // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")
   // 아래 독의 '기록' 버튼 → 도장판 → 기록 카드 이미지
+  // 휴대폰은 위쪽 '오늘 N분' 칩이 숨으니, 독 버튼 글자에 오늘 기록이 늘 보여야 한다 ("7/10분" 또는 도장 뒤 "43분")
+  const recLabel = await page.textContent("#record-btn span");
+  if (!/^\d+(\/10)?분$/.test(recLabel.trim())) throw new Error(`기록 버튼에 오늘 기록이 안 보임: "${recLabel}"`);
   await page.click("#record-btn");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "나의 열람 기록");
   await page.waitForFunction(() => [...document.querySelectorAll(".stamp-mark")].every((i) => i.complete) && document.querySelectorAll(".stamp-mark").length > 0, null, { timeout: 3000 }).catch(() => {});
@@ -271,7 +274,7 @@ async function run(name, contextOptions, query = "") {
   const card = await page.evaluate(() => `${document.getElementById("ph-img").naturalWidth}x${document.getElementById("ph-img").naturalHeight}`);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10c2-card.png` });
   await page.keyboard.press("Escape");
-  const record = `도장 ${stampsShown}개 보임 → 카드 ${card}`;
+  const record = `독 "${recLabel.trim()}" → 도장 ${stampsShown}개 보임 → 카드 ${card}`;
   await page.click("#menu-chip");
   await page.click("#mn-fb");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "의견 보내기");

@@ -177,6 +177,9 @@ const STATUS_LABEL: Record<StatusId, string> = {
   tea: "차 한 잔",
   writing: "필사",
 };
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/.test(navigator.userAgent);
+
 /** 모르는 상태(새 버전에서 생긴 것 등)는 없는 것으로 */
 const knownStatus = (s: unknown): StatusId | null => (STATUSES.includes(s as StatusId) ? (s as StatusId) : null);
 
@@ -437,30 +440,64 @@ function startRoom() {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(blob);
     const file = new File([blob], fileName, { type: "image/png" });
+    const canShareFile = !!navigator.canShare?.({ files: [file] });
     openSheet(
       kind,
       title,
       `<img class="photo-preview" id="ph-img" />
        <div class="row">
-         <button type="button" class="primary" id="ph-share" hidden>공유하기</button>
-         <a class="primary" id="ph-save">저장하기</a>
+         <button type="button" class="primary" id="ph-save"></button>
+         <button type="button" class="ghost" id="ph-share" hidden>공유하기</button>
        </div>
-       <p class="soon"></p>`,
+       <p class="soon" id="ph-how"></p>
+       <p class="soon" id="ph-note"></p>`,
     );
-    $<HTMLImageElement>("#ph-img").alt = alt;
-    $("#sheet-body .soon").textContent = note;
-    $<HTMLImageElement>("#ph-img").src = photoUrl;
-    const save = $<HTMLAnchorElement>("#ph-save");
-    save.href = photoUrl;
-    save.download = file.name;
-    const share = $("#ph-share");
-    if (navigator.canShare?.({ files: [file] })) {
+    const img = $<HTMLImageElement>("#ph-img");
+    img.alt = alt;
+    // 아이폰에서 사진을 길게 눌러 "사진 앱에 추가" 할 수 있게 data 주소로 보여 준다
+    const reader = new FileReader();
+    reader.onload = () => (img.src = String(reader.result));
+    reader.readAsDataURL(blob);
+    $("#ph-note").textContent = note;
+    const save = $<HTMLButtonElement>("#ph-save");
+    const how = $("#ph-how");
+    const download = () => {
+      const a = document.createElement("a");
+      a.href = photoUrl;
+      a.download = file.name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    };
+    if (IS_IOS) {
+      // 아이폰: 웹은 사진첩에 바로 쓸 수 없어서, 공유 창의 "이미지 저장"으로 사진첩에 넣는다
+      save.textContent = "사진첩에 저장";
+      how.textContent = canShareFile
+        ? "공유 창이 뜨면 '이미지 저장'을 눌러 주세요. 사진을 길게 눌러 '사진 앱에 추가'해도 돼요."
+        : "사진을 길게 누르고 '사진 앱에 추가'를 골라 주세요.";
+      save.addEventListener("click", () => {
+        if (canShareFile) navigator.share({ files: [file] }).catch(() => {});
+        else toast("사진을 길게 누르고 '사진 앱에 추가'를 골라 주세요.");
+      });
+    } else if (IS_ANDROID) {
+      save.textContent = "갤러리에 저장";
+      how.textContent = "갤러리의 '다운로드(Download)' 앨범에 들어가요.";
+      save.addEventListener("click", () => {
+        download();
+        toast("갤러리의 '다운로드' 앨범에 저장했어요.");
+      });
+    } else {
+      save.textContent = "저장하기";
+      save.addEventListener("click", download);
+    }
+    if (canShareFile) {
+      const share = $("#ph-share");
       share.hidden = false;
       share.addEventListener("click", () => {
         navigator.share({ files: [file], title: "휴앤서관", text: `휴앤서관에서 잠깐 쉬었다 가요 ${location.origin}` }).catch(() => {});
       });
-      share.focus();
-    } else save.focus();
+    }
+    save.focus();
   };
   $("#photo-btn").addEventListener("click", () => void takePhoto());
 

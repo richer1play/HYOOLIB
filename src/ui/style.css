@@ -533,7 +533,12 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 .check input { accent-color: var(--lamp); width: 18px; height: 18px; }
 
 /* 사진 시트 */
-.photo-preview { width: 100%; image-rendering: pixelated; display: block; }
+.photo-preview {
+  width: 100%;
+  image-rendering: pixelated;
+  display: block;
+  -webkit-touch-callout: default; /* 아이폰: 길게 눌러 "사진 앱에 추가" */
+}
 
 /* 사람 시트 */
 .person-status { color: var(--moon); }

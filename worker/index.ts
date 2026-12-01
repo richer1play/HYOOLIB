@@ -17,8 +17,12 @@ let lobbyCache: { at: number; body: string } | null = null;
 
 /** 같은 주소(host)에서 연 페이지인지 */
 function sameOrigin(request: Request, url: URL): boolean {
+  // 브라우저가 알려 주는 "어디서 보낸 요청인지" (요즘 브라우저는 모두 보냄)
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site) return site === "same-origin";
   const origin = request.headers.get("Origin");
   if (!origin) return true; // 브라우저가 아닌 곳 (빈도 제한으로 막음)
+  if (origin === "null") return false;
   try {
     return new URL(origin).host === url.host;
   } catch {
@@ -77,6 +81,8 @@ const BASE_SEC: Record<string, string> = {
 };
 const PAGE_SEC: Record<string, string> = {
   ...BASE_SEC,
+  // no-referrer 로 두면 양식을 보낼 때 브라우저가 Origin 을 "null" 로 보내 같은 사이트인지 알 수 없다
+  "referrer-policy": "same-origin",
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   "cache-control": "no-store",
   "x-robots-tag": "noindex",

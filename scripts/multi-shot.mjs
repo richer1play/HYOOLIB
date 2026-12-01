@@ -209,6 +209,15 @@ if (!SITE) {
     "의견함: 틀린 비밀값은 거절, 맞으면 쿠키를 주고 주소에서 비밀값을 지움 (양식으로도 들어감)",
   );
   ok(page.includes("시험 의견") && page.includes("&#60;b&#62;"), "의견함 목록: 적은 글자는 그대로(태그 무력화) 보임");
+  // 진짜 브라우저로 의견함 양식에 비밀값을 넣어 들어가기 (Origin: null 문제로 forbidden 이 났던 곳)
+  const fbPage = await A.ctx.newPage();
+  await fbPage.goto(`${BASE}/feedback`);
+  await fbPage.fill('input[name="key"]', "test-key");
+  await fbPage.click("button");
+  await fbPage.waitForLoadState();
+  const fbText = await fbPage.textContent("body");
+  ok(fbPage.url() === `${BASE}/feedback` && fbText.includes("시험 의견") && !fbText.includes("forbidden"), "브라우저에서 의견함 양식에 비밀값을 넣으면 열림 (주소에 비밀값 없음)");
+  await fbPage.close();
   const forged = await fetch(`${BASE}/feedback`, { headers: { Cookie: "hyu_fb=aaaa" } });
   ok(!(await forged.text()).includes("시험 의견"), "가짜 쿠키로는 의견함이 열리지 않음");
   // 보안 헤더

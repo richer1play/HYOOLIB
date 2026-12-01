@@ -27,7 +27,15 @@ const browser = await chromium.launch();
 const problems = [];
 
 async function run(name, contextOptions, query = "") {
-  const ctx = await browser.newContext(contextOptions);
+  const ctx = await browser.newContext({ ...contextOptions, acceptDownloads: true });
+  // 시험 브라우저에는 공유 창이 없으니, 휴대폰에서는 공유 창을 흉내 내서 무엇이 넘어가는지 기록한다
+  if (contextOptions.isMobile)
+    await ctx.addInitScript(() => {
+      navigator.canShare = (d) => !!d?.files?.length;
+      navigator.share = async (d) => {
+        window.__shared = (d.files ?? []).map((f) => `${f.name}:${f.type}:${f.size}`);
+      };
+    });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
   // 개발 서버에는 /api/ 가 없으니(혼자 모드) 그 404 만 빼고, 나머지 못 불러온 파일은 문제로 본다
@@ -181,6 +189,20 @@ async function run(name, contextOptions, query = "") {
     return `${img.naturalWidth}x${img.naturalHeight}`;
   });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-9-photo.png` });
+  // 저장: 아이폰은 공유 창(→ 이미지 저장 → 사진첩), 그 밖에는 파일 내려받기
+  const saveLabel = await page.textContent("#ph-save");
+  let saved;
+  if (contextOptions.isMobile && /iPhone/.test(contextOptions.userAgent ?? "")) {
+    await page.click("#ph-save");
+    await page.waitForFunction(() => window.__shared, null, { timeout: 3000 });
+    saved = await page.evaluate(() => window.__shared.join(","));
+    if (!/\.png:image\/png:\d+/.test(saved)) problems.push(`[${name}] 사진첩 저장(공유 창)에 그림이 안 넘어감: ${saved}`);
+  } else {
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 5000 }), page.click("#ph-save")]);
+    saved = dl.suggestedFilename();
+    if (!saved.endsWith(".png")) problems.push(`[${name}] 내려받은 파일 이름이 이상함: ${saved}`);
+  }
+  const photoSave = `${saveLabel} → ${saved}`;
   await page.keyboard.press("Escape");
 
   // 10) 후원함 누르기 (휴대폰은 화면이 좁으니 보일 때까지 그쪽으로 걸어간다)
@@ -266,7 +288,7 @@ async function run(name, contextOptions, query = "") {
     together += ` → ${await page.textContent("#reader-title")}`;
     await page.click("#reader-close");
   }
-  Object.assign(reading, { copied, photo, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
+  Object.assign(reading, { copied, photo, photoSave, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();
 }

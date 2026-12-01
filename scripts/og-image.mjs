@@ -27,7 +27,7 @@ const dataUrl = await page.evaluate(async () => {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#141a30";
   ctx.fillRect(0, 0, 1200, 630);
-  ctx.drawImage(art, 120, 630 - 576, 960, 576); // HD 480x288 의 정확히 2배
+  ctx.drawImage(art, 0, 0, 480, 288, 120, 630 - 576, 960, 576); // 열람실 부분(HD 480x288)을 정확히 2배
   ctx.textBaseline = "top";
   ctx.font = "36px Galmuri11";
   ctx.fillStyle = "#ffd98c";

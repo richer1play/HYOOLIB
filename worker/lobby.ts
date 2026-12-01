@@ -3,7 +3,16 @@
 // 25분 넘게 소식이 없는 열람실은 비었다고 본다 (배포 등으로 나간 소식을 못 받았을 때). 날짜는 한국 시각 기준.
 
 import { DurableObject } from "cloudflare:workers";
-import { ROOM_CAPACITY, type LobbySnapshot } from "../src/shared/protocol";
+import { ROOM_CAPACITY, type LobbySnapshot, type FeedbackKind } from "../src/shared/protocol";
+
+export interface Feedback {
+  at: number;
+  kind: FeedbackKind | null;
+  text: string;
+}
+const FEEDBACK_KEEP = 1000; // 가장 최근 의견만 남김
+const FEEDBACK_PER_DAY = 300; // 하루에 받는 의견 수 (넘치면 장난으로 봄)
+const FEEDBACK_GAP_MS = 30_000; // 한 사람이 다시 보내려면
 
 type Day = LobbySnapshot["today"];
 
@@ -15,6 +24,8 @@ const kstDate = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0,
 export class Lobby extends DurableObject<Env> {
   private rooms: Record<string, { count: number; at: number }> = {};
   private day: Day = { date: kstDate(), visits: 0, lines: 0 };
+  private recent = new Map<string, number>(); // 보낸 사람(주소 요약) → 마지막으로 보낸 시각 (메모리만)
+  private fbDay = { date: "", n: 0 };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -48,6 +59,33 @@ export class Lobby extends DurableObject<Env> {
   async addLine() {
     this.today().lines++;
     await this.ctx.storage.put("day", this.day);
+  }
+
+  /** 의견 저장. who: 보낸 곳을 알아볼 수 없게 줄인 값 (빈도 제한에만 쓰고 저장하지 않음) */
+  async addFeedback(f: { kind: FeedbackKind | null; text: string }, who: string): Promise<"ok" | "slow" | "full"> {
+    const now = Date.now();
+    if (now - (this.recent.get(who) ?? 0) < FEEDBACK_GAP_MS) return "slow";
+    const d = kstDate();
+    if (this.fbDay.date !== d) this.fbDay = { date: d, n: 0 };
+    if (this.fbDay.n >= FEEDBACK_PER_DAY) return "full";
+    this.fbDay.n++;
+    this.recent.set(who, now);
+    if (this.recent.size > 2000) this.recent.clear();
+    const item: Feedback = { at: now, kind: f.kind, text: f.text };
+    await this.ctx.storage.put(`fb:${String(now).padStart(15, "0")}:${crypto.randomUUID().slice(0, 6)}`, item);
+    if (this.fbDay.n % 20 === 1) {
+      // 가끔 오래된 의견 정리
+      const old = await this.ctx.storage.list({ prefix: "fb:", reverse: true });
+      const keys = [...old.keys()].slice(FEEDBACK_KEEP);
+      for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
+    }
+    return "ok";
+  }
+
+  /** 최근 의견 (새것부터) */
+  async listFeedback(limit = 300): Promise<Feedback[]> {
+    const m = await this.ctx.storage.list<Feedback>({ prefix: "fb:", reverse: true, limit });
+    return [...m.values()];
   }
 
   async snapshot(): Promise<LobbySnapshot> {

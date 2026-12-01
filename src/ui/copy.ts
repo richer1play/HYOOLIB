@@ -60,6 +60,18 @@ function chunk(line: string): string[] {
 const isTyped = (ch: string) => /[가-힣ㄱ-ㆎa-zA-Z0-9]/.test(ch);
 const typedOnly = (s: string) => [...s].filter(isTyped).join("");
 
+const LEADING_SKIP = /^[^\uac00-\ud7a3\u3131-\u318ea-zA-Z0-9]+/;
+
+/** 따라 쓸 글자를 need 개 지난 뒤의 나머지 */
+function afterTyped(s: string, need: number): string {
+  const chars = [...s];
+  let k = 0;
+  for (let i = 0; i < chars.length; i++) {
+    if (isTyped(chars[i]) && ++k === need) return chars.slice(i + 1).join("");
+  }
+  return "";
+}
+
 /** 입력이 줄 앞에서부터 따라 쓸 글자 기준으로 몇 자 맞는지 */
 export function matchCount(target: string, input: string): number {
   const t = typedOnly(target);
@@ -190,24 +202,25 @@ export class Copybook {
     this.input.classList.toggle("off", off);
     this.input.setAttribute("aria-invalid", String(off));
     if (n >= need && !composing) {
-      this.next();
+      // 줄을 다 쓴 뒤에 이어서 친 글자는 다음 줄로 넘긴다 (앞의 문장부호·띄어쓰기는 버림)
+      this.next(afterTyped(this.input.value, need).replace(LEADING_SKIP, ""));
       return;
     }
     this.paintCurrent(n);
   }
 
-  private next() {
+  /** 다음 줄로. rest: 다음 줄 칸에 미리 들어갈 글자 */
+  private next(rest: string) {
     pencil();
     this.at++;
     this.onLine(this.book);
     if (this.shared !== null) this.shared++;
     this.save();
-    // 조합이 끝난 뒤에 지워야 휴대폰 키보드에서 글자가 남지 않는다
-    setTimeout(() => {
-      this.input.value = "";
-      this.input.classList.remove("off");
-    }, 0);
+    // 조합이 끝난 뒤(compositionend 다음)에만 여기 오므로 바로 바꿔도 휴대폰 키보드가 꼬이지 않는다
+    this.input.value = rest;
+    this.input.classList.remove("off");
     this.render();
+    if (rest && this.at < this.lines.length) this.typed(false);
     if (this.at >= this.lines.length) {
       chime();
       $("#copy-note").focus();

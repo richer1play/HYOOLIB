@@ -16,6 +16,7 @@ interface Conn {
   lastEmote: number;
   opened: number; // 연결된 시각
   lines?: number; // 빈도 제한 창 안에서 받은 필사 줄 수
+  satAt?: number; // 앉은 시각 (책탑 높이: 나중에 들어온 사람에게 "몇 초째" 로 알려 줌)
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
@@ -89,7 +90,7 @@ export class Room extends DurableObject<Env> {
       };
       c.peer = peer;
       ws.serializeAttachment(c);
-      this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers().filter((p) => p.id !== peer.id) });
+      this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers(true).filter((p) => p.id !== peer.id) });
       this.broadcast({ t: "join", peer }, ws);
       this.ctx.waitUntil(this.tellLobby(c.room, !m.re));
       return;
@@ -101,6 +102,7 @@ export class Room extends DurableObject<Env> {
         p.x = m.x;
         p.y = m.y;
         p.seat = null;
+        c.satAt = undefined;
         p.status = null;
         p.book = null;
         this.broadcast({ t: "move", id: p.id, x: m.x, y: m.y }, ws);
@@ -111,10 +113,12 @@ export class Room extends DurableObject<Env> {
           break;
         }
         p.seat = m.seat;
+        c.satAt = now;
         this.broadcast({ t: "sit", id: p.id, seat: m.seat }, ws);
         break;
       case "stand":
         p.seat = null;
+        c.satAt = undefined;
         p.status = null;
         p.book = null;
         this.broadcast({ t: "stand", id: p.id }, ws);
@@ -212,11 +216,14 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private peers(): PeerState[] {
+  /** withSat: 앉은 사람에게 "몇 초째 앉아 있는지" 를 붙임 (새로 들어온 사람에게 보내는 목록) */
+  private peers(withSat = false): PeerState[] {
     const out: PeerState[] = [];
+    const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       const c = ws.deserializeAttachment() as Conn | null;
-      if (c?.peer) out.push(c.peer);
+      if (!c?.peer) continue;
+      out.push(withSat && c.peer.seat && c.satAt ? { ...c.peer, sat: Math.floor((now - c.satAt) / 1000) } : c.peer);
     }
     return out;
   }

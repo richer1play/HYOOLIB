@@ -21,6 +21,8 @@ export class Avatar {
   facing: Facing = "back";
   path: Point[] = [];
   seat: Seat | null = null;
+  /** 앉은 시각 (performance.now 기준). 책탑 높이와 "N분째" 에 쓴다 */
+  satAt: number | null = null;
   status: Status | null = null;
   /** 서가에서 읽는 작품 id (읽기 상태일 때만) */
   book: string | null = null;
@@ -53,6 +55,7 @@ export class Avatar {
   /** 순간이동 (나중에 들어온 사람의 위치를 처음 놓을 때) */
   placeAt(x: number, y: number) {
     this.seat = null;
+    this.satAt = null;
     this.path = [];
     this.arrival = null;
     this.x = x;
@@ -86,6 +89,7 @@ export class Avatar {
   }
 
   sit(seat: Seat) {
+    if (this.seat?.id !== seat.id) this.satAt = performance.now();
     this.seat = seat;
     this.path = [];
     this.arrival = null;
@@ -101,6 +105,7 @@ export class Avatar {
     this.x = a.x;
     this.y = a.y;
     this.seat = null;
+    this.satAt = null;
     this.status = null;
     this.book = null;
   }

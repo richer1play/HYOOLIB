@@ -1,6 +1,11 @@
-// 휴앤서관 Worker: /ws 만 여기서 처리하고(열람실로 연결), 나머지는 정적 파일(dist/).
+// 휴앤서관 Worker: 여기서 처리하는 주소만 있고, 나머지는 정적 파일(dist/).
+//   /ws            열람실 연결 (WebSocket)
+//   /api/rooms     관 목록과 오늘의 숫자
+//   /api/feedback  의견 보내기 (POST)
+//   /feedback      운영자만 보는 의견 목록 (?key=비밀값, 비밀값 FEEDBACK_KEY 는 Cloudflare 대시보드에서 설정)
 
-import { MAX_ROOMS } from "../src/shared/protocol";
+import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
+import type { Feedback } from "./lobby";
 
 export { Room } from "./room";
 export { Lobby } from "./lobby";
@@ -8,6 +13,47 @@ export { Lobby } from "./lobby";
 // /api/rooms 응답을 이 Worker 안에서 잠깐 기억해 둔다 → 입장 화면을 여는 사람이 많아도 안내 데스크는 덜 깨운다
 const LOBBY_CACHE_MS = 10_000;
 let lobbyCache: { at: number; body: string } | null = null;
+
+/** 같은 주소(host)에서 연 페이지인지 */
+function sameOrigin(request: Request, url: URL): boolean {
+  const origin = request.headers.get("Origin");
+  if (!origin) return true; // 브라우저가 아닌 곳 (빈도 제한으로 막음)
+  try {
+    return new URL(origin).host === url.host;
+  } catch {
+    return false;
+  }
+}
+
+/** 보낸 곳 주소를 알아볼 수 없게 줄인 값 (빈도 제한용, 저장하지 않음) */
+async function whoHash(request: Request): Promise<string> {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hyu:" + ip));
+  return [...new Uint8Array(d).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  return crypto.subtle.timingSafeEqual(x, y);
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function feedbackPage(items: Feedback[]): string {
+  const rows = items
+    .map((f) => {
+      const when = new Date(f.at + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+      return `<li><p class="m">${when}${f.kind ? ` · <b>${esc(f.kind)}</b>` : ""}</p><p>${esc(f.text).replace(/\n/g, "<br>")}</p></li>`;
+    })
+    .join("");
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>휴앤서관 의견함</title>
+<style>body{font-family:system-ui,sans-serif;background:#141a30;color:#f6ecd6;margin:0;padding:16px;line-height:1.6}
+h1{font-size:20px;color:#ffd98c}ul{list-style:none;padding:0;max-width:720px}li{background:#1a2342;margin:0 0 10px;padding:12px 14px}
+.m{color:#aab3cf;font-size:13px;margin:0 0 4px}p{margin:0}b{color:#ffd98c}</style>
+<h1>휴앤서관 의견함 (${items.length})</h1><ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
+}
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -19,6 +65,31 @@ export default {
       }
       return new Response(lobbyCache.body, {
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+    if (url.pathname === "/api/feedback") {
+      if (request.method !== "POST") return new Response("POST 로 보내 주세요.", { status: 405 });
+      if (!sameOrigin(request, url)) return new Response("forbidden", { status: 403 });
+      const raw = await request.text();
+      if (raw.length > 4096) return Response.json({ ok: false, reason: "long" }, { status: 413 });
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return Response.json({ ok: false, reason: "bad" }, { status: 400 });
+      }
+      const fb = parseFeedback(body);
+      if (!fb) return Response.json({ ok: false, reason: "bad" }, { status: 400 });
+      const r = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
+      return Response.json({ ok: r === "ok", reason: r }, { status: r === "ok" ? 200 : 429 });
+    }
+    if (url.pathname === "/feedback") {
+      const secret = (env as Env & { FEEDBACK_KEY?: string }).FEEDBACK_KEY;
+      if (!secret) return new Response("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", { status: 404 });
+      if (!(await sameSecret(url.searchParams.get("key") ?? "", secret))) return new Response("forbidden", { status: 403 });
+      const items = await env.LOBBY.getByName("lobby").listFeedback(300);
+      return new Response(feedbackPage(items), {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" },
       });
     }
     if (url.pathname !== "/ws") return env.ASSETS.fetch(request);

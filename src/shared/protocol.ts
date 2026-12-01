@@ -30,6 +30,7 @@ export interface PeerState {
   seat: string | null;
   status: StatusId | null;
   book: string | null; // 서가에서 읽거나 옮겨 적는 작품 id (목록에 있는 것만)
+  sat?: number; // 앉은 지 몇 초째 (들어올 때 받는 목록에만. 책탑 높이용)
 }
 
 export type ClientMsg =
@@ -61,6 +62,21 @@ export interface LobbySnapshot {
 }
 
 export const MAX_MSG_LENGTH = 512;
+
+// ── 의견 보내기 (POST /api/feedback) ─ 운영자에게만 전해지고 다른 사람에게는 보내지 않는다 ──
+export const FEEDBACK_KINDS = ["좋아요", "불편해요", "바라요"] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export const FEEDBACK_MAX = 500;
+
+export function parseFeedback(v: unknown): { kind: FeedbackKind | null; text: string } | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.text !== "string") return null;
+  const text = o.text.replace(/\r\n?/g, "\n").trim();
+  if (!text || text.length > FEEDBACK_MAX) return null;
+  const kind = FEEDBACK_KINDS.includes(o.kind as FeedbackKind) ? (o.kind as FeedbackKind) : null;
+  return { kind, text };
+}
 
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;

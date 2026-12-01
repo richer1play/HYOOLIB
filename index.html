@@ -23,18 +23,19 @@
       <header id="hud" hidden>
         <div class="place">
           <span class="logo">휴앤서관</span>
-          <button type="button" class="room" id="room-name" aria-haspopup="dialog" aria-label="열람실 고르기">제1열람실</button>
+          <button type="button" class="room" id="room-name" aria-haspopup="dialog" aria-label="관 고르기">1관 열람실</button>
         </div>
         <div class="chips">
           <span id="people" class="chip quiet" role="status">연결 중</span>
-          <span id="today" class="chip quiet">오늘 0분</span>
+          <button id="today" class="chip quiet" type="button" aria-haspopup="dialog">오늘 0분</button>
           <button id="music-chip" class="chip" type="button" aria-pressed="false">♫ 음악</button>
           <button id="timer-chip" class="chip" type="button" aria-haspopup="dialog">집중 25:00</button>
+          <button id="menu-chip" class="chip" type="button" aria-haspopup="dialog" aria-label="메뉴: 나의 기록, 의견 보내기, 후원">≡</button>
         </div>
       </header>
 
       <main id="stage-wrap">
-        <canvas id="stage" aria-label="휴앤서관 열람실. 바닥을 누르면 걸어가고, 빈 의자를 누르면 앉아요. 다른 사람을 누르면 손을 흔들거나 차를 건넬 수 있어요."></canvas>
+        <canvas id="stage" aria-label="휴앤서관. 왼쪽은 열람실, 문 너머 오른쪽은 라운지예요. 바닥을 누르면 걸어가고, 빈 자리를 누르면 앉아요. 다른 사람을 누르면 손을 흔들거나 차를 건넬 수 있어요."></canvas>
         <div id="toast" role="status" aria-live="polite"></div>
         <div id="together" hidden>
           <span id="together-text"></span>
@@ -44,7 +45,7 @@
       </main>
 
       <footer id="dock" hidden>
-        <p id="hint">빈 의자를 누르면 앉아요</p>
+        <p id="hint">빈 자리를 누르면 앉아요</p>
         <button type="button" id="status-chip" class="dock-btn status-chip" aria-haspopup="dialog" hidden><img alt="" /><span></span></button>
         <div class="dock-actions" role="group" aria-label="할 수 있는 것">
           <button type="button" id="wave-btn" class="dock-btn"><img alt="" /><span>인사</span></button>
@@ -93,13 +94,17 @@
                 </div>
               </div>
             </div>
+            <p id="card-record" class="card-record"></p>
             <div id="stamp" aria-hidden="true">입장</div>
           </div>
 
           <button type="button" id="enter" class="primary">열람실 들어가기</button>
           <p class="fine">로그인 없이 바로 들어가요. 이름과 모습은 이 브라우저에만 저장돼요.</p>
           <p class="fine" id="together-hours"></p>
-          <button type="button" id="entry-donate" class="link">휴앤서관 후원하기</button>
+          <div class="entry-links">
+            <button type="button" id="entry-feedback" class="link">의견 보내기</button>
+            <button type="button" id="entry-donate" class="link">휴앤서관 후원하기</button>
+          </div>
         </div>
       </section>
 

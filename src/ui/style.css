@@ -95,6 +95,8 @@ button {
 .place { white-space: nowrap; }
 @media (max-width: 480px) {
   #today { display: none; }
+  .chips { gap: 4px; }
+  .chip { padding: 4px 8px; }
   #hud { padding: 10px 12px; }
   .logo { display: none; } /* 이름은 입장 화면에서 봤으니 좁은 화면에선 열람실 번호만 */
   .chip-label { display: none; } /* 음악 버튼은 ♫ 만 */
@@ -295,6 +297,60 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   text-underline-offset: 3px;
 }
 .link:hover { color: var(--lamp); }
+.entry-links { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+
+/* 열람증 아래 기록 줄 */
+.card-record { margin: 0; padding: 6px 12px 8px; color: #8a6a5a; border-top: 1px dashed #d6c49e; }
+.card-record:empty { display: none; }
+
+/* 나의 열람 기록 */
+.rec-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.rec-nums div { background: var(--deep); padding: 8px 4px; }
+.rec-nums b { display: block; font-weight: normal; font-size: 24px; line-height: 1.2; color: var(--lamp); }
+.stamps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.stamps span {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: var(--deep);
+  color: var(--moon);
+}
+.stamps .on { background: #f6ecd6; color: #b4544a; box-shadow: inset 0 0 0 2px #b4544a; }
+.stamps .today { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.stamps .later { opacity: 0.35; }
+.stamps .blank { background: transparent; }
+.unlocks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.unlocks li { display: flex; justify-content: space-between; color: var(--moon); }
+.unlocks .got { color: var(--lamp); }
+
+/* 의견 보내기 */
+.fb-text {
+  font: inherit;
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  border: 2px solid var(--sky-2);
+  background: var(--deep);
+  color: var(--paper);
+  padding: 8px 10px;
+}
+.fb-count { text-align: right; color: var(--moon); }
+
+/* 메뉴 */
+.menu-list { display: flex; flex-direction: column; gap: 4px; }
+.menu-list button {
+  display: flex;
+  justify-content: space-between;
+  border: 0;
+  background: var(--deep);
+  padding: 10px 12px;
+  text-align: left;
+}
+.menu-list button:hover { background: var(--sky-2); }
+.menu-list .meta { color: var(--moon); }
+
+/* 후원 QR (컴퓨터) */
+.qr { display: block; margin: 0 auto; image-rendering: pixelated; background: #f6ecd6; padding: 8px; }
 
 /* 열람증: 종이 카드에 나무 띠 */
 .card {

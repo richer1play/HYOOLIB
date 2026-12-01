@@ -32,10 +32,23 @@ function renderRoom() {
   sit("t2n2", { style: 2, hair: 2, cloth: 2 }, "music", "졸린 부엉이");
   sit("t2s3", { style: 0, hair: 3, cloth: 3 }, "reading", "작은 책벌레");
   sit("t1s2", { style: 2, hair: 1, cloth: 4 }, "tea", "다정한 찻잔");
+  // 라운지
+  sit("la1", { style: 1, hair: 4, cloth: 2 }, "reading", "느린 고양이");
+  sit("ls2", { style: 0, hair: 2, cloth: 1 }, "tea", "따뜻한 머그");
+  sit("ls3", { style: 2, hair: 0, cloth: 3 }, "music", "잔잔한 파도");
+  sit("lb1", { style: 1, hair: 1, cloth: 5 }, "tea", "포근한 담요");
+  // 오래 앉은 사람: 책탑
+  me.satAt = performance.now() - 45 * 60_000;
+  people[1].satAt = performance.now() - 25 * 60_000;
+  people[3].satAt = performance.now() - 70 * 60_000;
   const walker = new Avatar("w1", "느긋한 구름", lookToVariant({ style: 1, hair: 0, cloth: 5 }));
   walker.placeAt(78, 150);
   walker.facing = "back";
   people.push(walker);
+  const doorway = new Avatar("w3", "가벼운 발걸음", lookToVariant({ style: 2, hair: 3, cloth: 0 }));
+  doorway.placeAt(324, 132);
+  doorway.facing = "right";
+  people.push(doorway);
   const visitor = new Avatar("w2", "수줍은 별빛", lookToVariant({ style: 0, hair: 4, cloth: 4 }));
   visitor.placeAt(250, 168);
   visitor.facing = "front";

@@ -11,15 +11,18 @@ import { setModal } from "./ui/inert";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
-import { seatAt, spotAt, SEATS, SPAWN, type Spot } from "./game/world";
+import { seatAt, spotAt, SEATS, SPAWN, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
 import { Net } from "./net/client";
 import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
 import { LofiPlayer } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
-import { BOOK_STATUSES, MAX_ROOMS, STATUSES, type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId } from "./shared/protocol";
+import { encode as qrEncode } from "uqr";
+import { BOOK_STATUSES, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, STATUSES, type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId } from "./shared/protocol";
 import { randomNickname } from "./state/names";
-import { loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, type Profile } from "./state/store";
+import {
+  loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, readingRecord, dayKey, STAMP_SECONDS, type Profile,
+} from "./state/store";
 import { FocusTimer, mmss, DURATION, type TimerMode } from "./state/timer";
 import { chime, shutter, unlockAudio } from "./state/chime";
 import { togetherActive, poemOfDay, togetherHoursText } from "./state/together";
@@ -42,8 +45,16 @@ const OPTIONS: Record<keyof Look, { label: string }[]> = {
   cloth: CLOTH_COLORS,
 };
 
+/** 도장을 모아야 열리는 옷은 아직 고를 수 없음 */
+const unlocked = (key: keyof Look, i: number) => key !== "cloth" || (CLOTH_COLORS[i].need ?? 0) <= readingRecord(loadTodaySeconds()).stamps;
+
 function renderCard() {
   $("#nickname").textContent = profile.nickname;
+  const rec = readingRecord(loadTodaySeconds());
+  const next = CLOTH_COLORS.filter((c) => (c.need ?? 0) > rec.stamps).sort((a, b) => a.need! - b.need!)[0];
+  $("#card-record").textContent = rec.stamps
+    ? `열람 도장 ${rec.stamps}개${rec.streak > 1 ? ` · ${rec.streak}일 연속` : ""}${next ? ` · ${next.need! - rec.stamps}개 더 모으면 '${next.label}' 옷` : ""}`
+    : "하루 10분 머물면 열람 도장이 찍혀요. 도장을 모으면 새 옷이 열려요.";
   document.querySelectorAll<HTMLElement>(".picker").forEach((el) => {
     const key = el.dataset.key as keyof Look;
     const opts = OPTIONS[key];
@@ -60,7 +71,10 @@ document.querySelectorAll<HTMLElement>(".picker").forEach((el) => {
   el.querySelectorAll<HTMLButtonElement>(".arrow").forEach((btn) =>
     btn.addEventListener("click", () => {
       const n = OPTIONS[key].length;
-      profile.look[key] = (profile.look[key] + Number(btn.dataset.dir) + n) % n;
+      let i = profile.look[key];
+      do i = (i + Number(btn.dataset.dir) + n) % n;
+      while (!unlocked(key, i));
+      profile.look[key] = i;
       renderCard();
     }),
   );
@@ -99,6 +113,7 @@ void fetchLobby().then((s) => {
 });
 $("#together-hours").textContent = `함께 읽는 시간: 매일 ${togetherHoursText()}`;
 $("#entry-donate").addEventListener("click", () => openDonate());
+$("#entry-feedback").addEventListener("click", () => openFeedback());
 
 $("#enter").addEventListener("click", () => {
   unlockAudio();
@@ -183,7 +198,8 @@ function startRoom() {
   view.snap({ x: me.x, y: me.y });
   let lastEmoteAt = 0;
   let welcomed = false; // 한 번이라도 들어왔으면 다음 인사는 "다시 연결" (오늘 발걸음에 안 셈)
-  let greet = true; // 다음에 들어오면 "제N열람실에 들어왔어요" 알림
+  let greet = true; // 다음에 들어오면 "N관에 들어왔어요" 알림
+  let zone: Zone = zoneAt(me.x); // 지금 있는 공간 (열람실 / 라운지)
 
   // ── 서버 연결 ──
   const net = new Net(() => ({
@@ -199,6 +215,7 @@ function startRoom() {
     const seat = SEATS.find((s) => s.id === p.seat);
     if (seat) {
       a.sit(seat);
+      if (p.sat) a.satAt = performance.now() - p.sat * 1000; // 먼저 앉아 있던 시간만큼 책탑이 쌓여 보이게
       a.status = knownStatus(p.status);
       a.book = p.book ?? null;
     }
@@ -212,7 +229,7 @@ function startRoom() {
   };
 
   const updatePresence = () => {
-    $("#room-name").textContent = `제${net.room}열람실`;
+    $("#room-name").textContent = `${net.room}관 ${ZONE_NAME[zone]}`;
     const chip = $("#people");
     chip.textContent = net.state === "online" ? `지금 ${peers.size + 1}명` : net.state === "connecting" ? "연결 중" : "혼자 보는 중";
     chip.classList.toggle("quiet", net.state !== "online");
@@ -235,7 +252,7 @@ function startRoom() {
         m.peers.forEach(addPeer);
         if (greet) {
           greet = false;
-          toast(m.peers.length ? `제${m.room}열람실 · 지금 ${m.peers.length + 1}명이 함께 있어요` : `제${m.room}열람실에 들어왔어요`);
+          toast(m.peers.length ? `${m.room}관 · 지금 ${m.peers.length + 1}명이 함께 있어요` : `${m.room}관에 들어왔어요`);
         }
         // 다시 연결됐을 때: 내 자리·상태·위치를 다시 알린다
         if (me.seatClaim) net.send({ t: "sit", seat: me.seatClaim });
@@ -321,13 +338,15 @@ function startRoom() {
        </div>`,
     );
     const b = bookById(a.book);
+    const mins = a.satAt === null ? 0 : Math.floor((performance.now() - a.satAt) / 60_000);
     $(".person-status").textContent = !a.seat
-      ? "열람실을 둘러보는 중"
+      ? `${ZONE_NAME[zoneAt(a.x)]}${zoneAt(a.x) === "lounge" ? "를" : "을"} 둘러보는 중`
       : b && a.status && BOOK_STATUSES.includes(a.status)
         ? `${b.author} 「${b.title}」 ${a.status === "writing" ? "필사하는" : "읽는"} 중`
         : a.status
           ? STATUS_TEXT[a.status]
           : "자리에 앉아 쉬는 중";
+    if (a.seat && mins >= 1) $(".person-status").textContent += ` · ${mins}분째`;
     $("#p-wave").addEventListener("click", () => {
       if (emote("wave", a)) closeSheet();
     });
@@ -347,11 +366,16 @@ function startRoom() {
     view.snap({ x: me.x, y: me.y });
     syncDock(me);
     greet = true;
-    toast(`제${n}열람실로 가는 중…`, 0);
+    toast(`${n}관으로 가는 중…`, 0);
     net.connect(n);
   };
   const openRooms = async () => {
-    openSheet("rooms", "열람실", `<p class="soon" id="rooms-today">열람실을 둘러보는 중…</p><ul class="shelf-list" id="room-list"></ul>`);
+    openSheet(
+      "rooms",
+      "휴앤서관",
+      `<p class="soon">한 관에는 열람실과 라운지가 있어요. 사람이 많으면 다른 관으로 옮겨 보세요.</p>
+       <p class="soon" id="rooms-today">관을 둘러보는 중…</p><ul class="shelf-list" id="room-list"></ul>`,
+    );
     const snap = await fetchLobby();
     if (sheetKind !== "rooms") return;
     if (!snap) {
@@ -374,7 +398,7 @@ function startRoom() {
       btn.type = "button";
       btn.disabled = here || full;
       btn.append(
-        el("span", "", `제${n}열람실`),
+        el("span", "", `${n}관`),
         el("span", "meta", here ? `지금 여기 · ${count}명` : full ? "자리 없음" : count ? `${count}/${snap.capacity}명` : "비어 있어요"),
       );
       btn.addEventListener("click", () => moveRoom(n));
@@ -397,12 +421,12 @@ function startRoom() {
     flash.classList.add("on");
     let blob: Blob;
     try {
-      blob = await makePhoto(scene.canvas, photoCaption(net.room));
+      blob = await makePhoto(scene.canvas, photoCaption(net.room, ZONE_NAME[zone]), zone);
     } catch {
       toast("사진을 만들지 못했어요.");
       return;
     }
-    showImage("photo", "사진 남기기", blob, photoFileName(), "방금 찍은 열람실 사진", "이름표는 빼고 찍혀요.");
+    showImage("photo", "사진 남기기", blob, photoFileName(), `방금 찍은 ${ZONE_NAME[zone]} 사진`, "지금 있는 공간이 이름표 없이 찍혀요.");
   };
   /** 만든 그림(사진·필사 노트)을 보여 주고 공유·저장 */
   const showImage = (kind: string, title: string, blob: Blob, fileName: string, alt: string, note: string) => {
@@ -475,6 +499,11 @@ function startRoom() {
       toast("노트를 만들지 못했어요.");
     }
   });
+
+  onTea = () => {
+    me.showEmote("tea", 3000);
+    toast("따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
+  };
 
   // ── 인사 (모두에게 손 흔들기) ──
   $("#wave-btn").addEventListener("click", () => {
@@ -618,6 +647,8 @@ function startRoom() {
     if (sheetKind === "timer") updateTimerSheet();
   };
   $("#timer-chip").addEventListener("click", () => openTimer());
+  $("#today").addEventListener("click", () => openRecord());
+  $("#menu-chip").addEventListener("click", () => openMenu());
   $("#music-chip").addEventListener("click", async () => {
     await music.toggle();
     syncMusicChip();
@@ -655,6 +686,12 @@ function startRoom() {
       syncDock(me);
     }
     timer.tick();
+    const z = zoneAt(me.x);
+    if (z !== zone) {
+      zone = z;
+      updatePresence();
+      toast(z === "lounge" ? "라운지예요. 벽난로 앞에서 차 한 잔 하며 쉬어 가세요." : "열람실이에요. 조용히 읽고 공부하는 곳이에요.");
+    }
     scene.musicOn = music.playing;
     music.setRain(musicPrefs.rain && scene.sky.weather === "rain" && scene.sky.mix > 0.5);
     view.follow({ x: me.x, y: me.y }, dt);
@@ -680,7 +717,7 @@ function syncDock(me: Avatar) {
   $("#hint").hidden = seated;
   $("#status-chip").hidden = !seated;
   $("#stand-up").hidden = !seated;
-  $("#hint").textContent = me.moving ? "걸어가는 중…" : "빈 의자를 누르면 앉아요";
+  $("#hint").textContent = me.moving ? "걸어가는 중…" : "빈 자리를 누르면 앉아요";
   if (seated) {
     const s = me.status ?? "reading";
     const chip = $("#status-chip");
@@ -752,6 +789,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && sheetKind) closeSheet();
 });
 
+/** 라운지 바: 차 한 잔 (scene 쪽 손잡이는 startRoom 에서 채움) */
+let onTea: () => void = () => {};
+
 function openSpot(spot: Spot, scene: Scene) {
   switch (spot) {
     case "stand":
@@ -773,6 +813,12 @@ function openSpot(spot: Spot, scene: Scene) {
     case "donate":
       openDonate();
       break;
+    case "fire":
+      toast("장작이 타닥타닥 타고 있어요. 불 앞에 앉아 쉬어 가세요.");
+      break;
+    case "bar":
+      onTea();
+      break;
   }
 }
 
@@ -784,16 +830,166 @@ function openDonate() {
   body.append(el("p", "", "휴앤서관은 광고도 가입도 없이 한 사람이 만들고 운영해요."));
   body.append(el("p", "", "여기서 보낸 시간이 좋았다면 커피 한 잔 값으로 응원해 주세요. 후원금은 서버비와 서가에 새 작품을 들이는 데 써요."));
   if (DONATE_URL) {
-    const a = el("a", "primary", "후원하기");
+    const mobile = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const a = el("a", mobile ? "primary" : "link", mobile ? "카카오페이로 후원하기" : "이 컴퓨터에서 링크 열기");
     a.href = DONATE_URL;
     a.target = "_blank";
     a.rel = "noopener";
+    a.id = "donate-link";
+    if (!mobile) {
+      // 컴퓨터: 카카오페이는 휴대폰 앱에서 열리므로 QR 로 보여 준다
+      const qr = qrCanvas(DONATE_URL);
+      qr.className = "qr";
+      qr.id = "donate-qr";
+      qr.setAttribute("role", "img");
+      qr.setAttribute("aria-label", "카카오페이 후원 QR 코드");
+      body.append(qr, el("p", "soon", "휴대폰 카메라나 카카오톡으로 QR을 찍으면 카카오페이 송금 화면이 열려요."));
+    }
     body.append(a);
     a.focus();
   } else {
     body.append(el("p", "soon", "후원 창구는 곧 열려요."));
   }
   body.append(el("p", "soon", "후원하지 않아도 모든 기능을 똑같이 쓸 수 있어요."));
+}
+
+function qrCanvas(text: string, cell = 5): HTMLCanvasElement {
+  const { data } = qrEncode(text, { ecc: "M", border: 0 });
+  const n = data.length;
+  const c = document.createElement("canvas");
+  c.width = c.height = n * cell;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#f6ecd6";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#2a1a14";
+  data.forEach((row, y) => row.forEach((on, x) => on && ctx.fillRect(x * cell, y * cell, cell, cell)));
+  return c;
+}
+
+// ── 메뉴 · 나의 열람 기록 · 의견 보내기 ──
+
+function openMenu() {
+  const rec = readingRecord(todaySeconds);
+  openSheet(
+    "menu",
+    "휴앤서관",
+    `<div class="menu-list">
+       <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
+       <button type="button" id="mn-fb">의견 보내기 <span class="meta">운영자에게</span></button>
+       <button type="button" id="mn-donate">휴앤서관 후원 <span class="meta">카카오페이</span></button>
+     </div>`,
+  );
+  $("#mn-rec").addEventListener("click", () => openRecord());
+  $("#mn-fb").addEventListener("click", () => openFeedback());
+  $("#mn-donate").addEventListener("click", () => openDonate());
+  $("#mn-rec").focus();
+}
+
+const dur = (sec: number) => {
+  const m = Math.floor(sec / 60);
+  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`;
+};
+
+function openRecord() {
+  const rec = readingRecord(todaySeconds);
+  const now = new Date();
+  openSheet("record", "나의 열람 기록", "");
+  const body = $("#sheet-body");
+  const nums = el("div", "rec-nums");
+  const num = (big: string, small: string) => {
+    const d = el("div");
+    d.append(el("b", "", big), small);
+    return d;
+  };
+  nums.append(num(`${Math.floor(todaySeconds / 60)}분`, "오늘"), num(`${rec.stamps}개`, "도장"), num(`${rec.streak}일`, "연속"));
+  body.append(nums, el("p", "soon", `이번 주 ${dur(rec.week)} · 지금까지 ${dur(rec.total)}`));
+  // 이번 달 도장판 (일요일부터)
+  body.append(el("h3", "shelf-group", `${now.getMonth() + 1}월 도장판`));
+  const grid = el("div", "stamps");
+  grid.setAttribute("role", "img");
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  for (const w of ["일", "월", "화", "수", "목", "금", "토"]) grid.append(el("span", "blank", w));
+  for (let i = 0; i < first.getDay(); i++) grid.append(el("span", "blank"));
+  let got = 0;
+  for (let d = 1; d <= last; d++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), d);
+    const on = (rec.days[dayKey(day)] ?? 0) >= STAMP_SECONDS;
+    if (on) got++;
+    const cls = [on ? "on" : "", d === now.getDate() ? "today" : "", d > now.getDate() ? "later" : ""].filter(Boolean).join(" ");
+    grid.append(el("span", cls, on ? "휴" : String(d)));
+  }
+  grid.setAttribute("aria-label", `이번 달 도장 ${got}개`);
+  body.append(grid, el("p", "soon", "하루에 10분 넘게 머물면 그날 칸에 도장이 찍혀요."));
+  const ul = el("ul", "unlocks");
+  for (const c of CLOTH_COLORS.filter((c) => c.need)) {
+    const li = el("li", c.need! <= rec.stamps ? "got" : "");
+    li.append(el("span", "", `'${c.label}' 옷`), el("span", "", c.need! <= rec.stamps ? "열림 · 열람증에서 골라요" : `도장 ${c.need}개`));
+    ul.append(li);
+  }
+  body.append(ul, el("p", "soon", "기록은 이 브라우저에만 남아요."));
+}
+
+function openFeedback() {
+  openSheet(
+    "feedback",
+    "의견 보내기",
+    `<p>좋았던 점, 불편한 점, 바라는 점을 들려주세요. 이름 없이 운영자에게만 전해져요.</p>
+     <div class="seg" role="group" aria-label="어떤 의견인가요">${FEEDBACK_KINDS.map(
+       (k) => `<button type="button" data-kind="${k}" aria-pressed="false">${k}</button>`,
+     ).join("")}</div>
+     <textarea class="fb-text" id="fb-text" maxlength="${FEEDBACK_MAX}" placeholder="여기에 적어 주세요" aria-label="의견"></textarea>
+     <p class="fb-count" id="fb-count">0 / ${FEEDBACK_MAX}</p>
+     <div class="row"><button type="button" class="primary" id="fb-send">보내기</button></div>
+     <p class="soon">답장이 필요하면 연락처를 함께 적어 주세요.</p>`,
+  );
+  let kind: string | null = null;
+  const kinds = document.querySelectorAll<HTMLButtonElement>("#sheet [data-kind]");
+  kinds.forEach((b) =>
+    b.addEventListener("click", () => {
+      kind = kind === b.dataset.kind ? null : b.dataset.kind!;
+      kinds.forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === kind)));
+    }),
+  );
+  const text = $<HTMLTextAreaElement>("#fb-text");
+  text.addEventListener("input", () => ($("#fb-count").textContent = `${text.value.length} / ${FEEDBACK_MAX}`));
+  text.focus();
+  const send = $<HTMLButtonElement>("#fb-send");
+  send.addEventListener("click", async () => {
+    if (!text.value.trim()) {
+      toast("의견을 적어 주세요.");
+      text.focus();
+      return;
+    }
+    send.disabled = true;
+    send.textContent = "보내는 중…";
+    let reason = "net";
+    try {
+      const r = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, text: text.value }),
+      });
+      const j = r.headers.get("content-type")?.includes("json") ? ((await r.json()) as { ok: boolean; reason: string }) : null;
+      reason = j ? (j.ok ? "ok" : j.reason) : "net";
+    } catch {
+      reason = "net";
+    }
+    if (reason === "ok") {
+      closeSheet();
+      toast("고마워요. 잘 읽어 볼게요.");
+      return;
+    }
+    send.disabled = false;
+    send.textContent = "보내기";
+    toast(
+      reason === "slow"
+        ? "조금 전에 보내 주셨어요. 30초 뒤에 다시 보내 주세요."
+        : reason === "full"
+          ? "오늘은 의견함이 가득 찼어요. 내일 다시 보내 주세요."
+          : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.",
+    );
+  });
 }
 
 // ── 서가 ────────────────────────────────────────────

@@ -282,13 +282,17 @@ export const HAIR_COLORS: { label: string; c: [string, string, string] }[] = [
   { label: "벚꽃", c: ["#e8a3b0", "#c98090", "#f6c6cf"] },
 ];
 
-export const CLOTH_COLORS: { label: string; c: [string, string]; hat: [string, string]; book: string }[] = [
+export const CLOTH_COLORS: { label: string; c: [string, string]; hat: [string, string]; book: string; need?: number }[] = [
   { label: "크림", c: ["#f1e2c4", "#d6bf98"], hat: ["#b4544a", "#8e3e36"], book: "#b4544a" },
   { label: "숲", c: ["#6f9c78", "#557d5e"], hat: ["#e0b54a", "#bf9437"], book: "#4a6a9c" },
   { label: "밤하늘", c: ["#4f5f94", "#3c4975"], hat: ["#e0b54a", "#bf9437"], book: "#5e8c6a" },
   { label: "딸기우유", c: ["#e7a6a6", "#c98585"], hat: ["#fff4dc", "#e6d6b8"], book: "#d9a94a" },
   { label: "포도", c: ["#8a5a8c", "#6c446e"], hat: ["#7fae6a", "#5e8c4a"], book: "#e6dcc8" },
   { label: "겨자", c: ["#d9a94a", "#b88a35"], hat: ["#4f5f94", "#3c4975"], book: "#8a5a8c" },
+  // 열람 도장을 모으면 열리는 옷 (need = 도장 수)
+  { label: "단풍", c: ["#c8643a", "#a44e2c"], hat: ["#f0c27a", "#c99a50"], book: "#3f6e52", need: 3 },
+  { label: "별밤", c: ["#2e3a6a", "#222b50"], hat: ["#ffd98c", "#d9b060"], book: "#c99a3c", need: 7 },
+  { label: "사서 조끼", c: ["#5e3c2c", "#47291d"], hat: ["#e8dcc0", "#c8b890"], book: "#b4544a", need: 14 },
 ];
 
 export interface Look {

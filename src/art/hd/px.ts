@@ -21,7 +21,8 @@ export function canvas(w: number, h: number) {
 
 /** 논리 좌표(320x192) → HD 그림 좌표(480x288) */
 export const ART = 1.5;
-export const ART_W = 480;
+export const ART_W = 840; // 한 관 전체 (열람실 480 + 칸막이 + 라운지)
+export const READ_ART_W = 480; // 열람실 부분
 export const ART_H = 288;
 export const A = (v: number) => Math.round(v * ART);
 

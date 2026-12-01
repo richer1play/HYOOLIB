@@ -1,16 +1,21 @@
 // 사진 남기기: 지금 열람실 장면(이름표 없이)을 두 배로 키우고 아래에 한 줄 띠를 붙인다.
 // 이름표를 빼는 건 다른 사람의 별명이 사진에 남지 않게 하려는 것.
 
-const BAND = 64;
+import { READ_ART_W } from "../art/hd/px";
 
-export function photoCaption(room: number, d = new Date()): string {
+const BAND = 88; // 아래 띠: 장소·날짜 한 줄 + 주소 한 줄
+
+export function photoCaption(room: number, place: string, d = new Date()): string {
   const h = d.getHours();
   const part = h < 5 ? "새벽" : h < 11 ? "아침" : h < 17 ? "낮" : h < 20 ? "저녁" : "밤";
-  return `휴앤서관 · 제${room}열람실 · ${d.getMonth() + 1}월 ${d.getDate()}일 ${part}`;
+  return `휴앤서관 ${room}관 ${place} · ${d.getMonth() + 1}월 ${d.getDate()}일 ${part}`;
 }
 
-export function makePhoto(art: HTMLCanvasElement, caption: string): Promise<Blob> {
-  const W = art.width * 2;
+/** zone: 지금 있는 공간만 잘라서 찍는다 (열람실 0~480, 라운지 480~840, HD 좌표) */
+export function makePhoto(art: HTMLCanvasElement, caption: string, zone: "reading" | "lounge" = "reading"): Promise<Blob> {
+  const sx = zone === "reading" ? 0 : READ_ART_W;
+  const sw = zone === "reading" ? READ_ART_W : art.width - READ_ART_W;
+  const W = sw * 2;
   const H = art.height * 2;
   const c = document.createElement("canvas");
   c.width = W;
@@ -19,14 +24,13 @@ export function makePhoto(art: HTMLCanvasElement, caption: string): Promise<Blob
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#141a30";
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(art, 0, 0, W, H);
+  ctx.drawImage(art, sx, 0, sw, art.height, 0, 0, W, H);
   ctx.font = "24px Galmuri11";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffd98c";
-  ctx.fillText(caption, 24, H + BAND / 2);
-  ctx.textAlign = "right";
+  ctx.fillText(caption, 24, H + 28);
   ctx.fillStyle = "#aab3cf";
-  ctx.fillText(location.host, W - 24, H + BAND / 2);
+  ctx.fillText(location.host, 24, H + 62);
   return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("사진을 만들지 못했어요"))), "image/png"));
 }
 

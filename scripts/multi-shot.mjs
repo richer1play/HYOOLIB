@@ -27,7 +27,7 @@ let server = null;
 if (!SITE) {
   // 지난 시험의 열람실 기록이 섞이지 않게 매번 빈 저장소로
   const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
-  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist], {
+  server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key"], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -54,7 +54,9 @@ async function enter(name, options) {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
-  page.on("console", (m) => m.type() === "error" && problems.push(`[${name}] ${m.text()}`));
+  // 의견 보내기 빈도 제한 시험의 429 는 일부러 낸 것이라 빼고 본다
+  page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
+  page.on("response", (r) => r.status() >= 400 && !(r.status() === 429 && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
   await page.goto(BASE + "/");
   await page.evaluate(() => document.fonts.ready);
   await page.click("#enter");
@@ -161,6 +163,32 @@ ok(roomList.includes("지금 여기") && roomList.includes("비어 있어요"), 
 await A.page.screenshot({ path: `shots/${PREFIX}-A-rooms.png` });
 await A.page.keyboard.press("Escape");
 
+// 의견 보내기: 저장 → 30초 안에 또 보내면 "slow" → 운영자 페이지(비밀값)에서 보임
+const fbPost = (page, text) =>
+  page.evaluate(
+    (t) => fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "바라요", text: t }) }).then((r) => r.json()),
+    text,
+  );
+const fb1 = await fbPost(A.page, "시험 의견: 라운지 좋아요 <b>굵게</b>");
+const fb2 = await fbPost(A.page, "두 번째");
+ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
+if (!SITE) {
+  const bad = await fetch(`${BASE}/feedback?key=wrong`);
+  const page = await (await fetch(`${BASE}/feedback?key=test-key`)).text();
+  ok(bad.status === 403 && page.includes("시험 의견") && page.includes("&#60;b&#62;"), "운영자 의견함: 비밀값이 맞아야 보이고, 적은 글자는 그대로(태그 무력화) 보임");
+}
+
+// B 가 문을 지나 라운지로 가면 A 화면에서도 라운지에 있음
+await B.page.keyboard.press("Escape");
+await B.page.click("#stand-up");
+for (const [x, y] of [[200, 160], [300, 128], [380, 130]]) {
+  await B.page.evaluate(([x, y]) => { window.__hyu.me.goTo({ x, y }); window.__hyu.net.send({ t: "move", x, y }); }, [x, y]);
+  await B.page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 15000 });
+}
+await A.page.waitForFunction((id) => (window.__hyu.peers.get(id)?.x ?? 0) > 330 && !window.__hyu.peers.get(id).moving, bId, { timeout: 15000 });
+ok((await B.page.textContent("#room-name")).includes("라운지"), "B 가 문을 지나 라운지로 감 (B 화면 위쪽에 '라운지')");
+await B.page.screenshot({ path: `shots/${PREFIX}-B-lounge.png` });
+
 // B 가 나가면 A 에서 사라짐
 await B.ctx.close();
 await A.page.waitForFunction((id) => !window.__hyu.peers.has(id), bId, { timeout: 10000 });
@@ -171,18 +199,27 @@ if (!SITE) {
   const wsBase = BASE.replace(/^http/, "ws");
   const fillers = [];
   const others = await A.page.evaluate(() => window.__hyu.peers.size);
+  let satOfA = null;
+  const aIdNow = await A.page.evaluate(() => window.__hyu.net.myId);
   for (let i = 0; i < 15 - others; i++) {
     const ws = new WebSocket(`${wsBase}/ws?room=${roomA}`, { headers: { Origin: BASE } });
     await new Promise((r) => (ws.onopen = r));
+    if (i === 0)
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        if (m.t === "welcome") satOfA = m.peers.find((p) => p.id === aIdNow)?.sat ?? null;
+      };
     ws.send(JSON.stringify({ t: "hello", name: "작은 구름", look: [0, 0, 0] }));
     fillers.push(ws);
   }
+  await new Promise((r) => setTimeout(r, 300));
+  ok(typeof satOfA === "number" && satOfA > 5, `나중에 들어온 사람은 A 가 몇 초째 앉아 있는지 받음 (책탑용, ${satOfA}초)`);
   await A.page.waitForFunction(() => document.getElementById("people").textContent === "지금 16명", null, { timeout: 10000 });
   ok(true, "A 화면: 지금 16명");
   const C = await enter("C", { viewport: { width: 1280, height: 860 } });
   const roomC = await C.page.evaluate(() => window.__hyu.net.room);
   ok(roomC === roomA + 1, `17번째 사람은 제${roomC}열람실로 안내됨`);
-  ok((await C.page.textContent("#room-name")) === `제${roomA + 1}열람실`, "화면 위쪽 열람실 이름도 바뀜");
+  ok((await C.page.textContent("#room-name")) === `${roomA + 1}관 열람실`, "화면 위쪽 관 이름도 바뀜");
   await C.page.screenshot({ path: `shots/${PREFIX}-C-room2.png` });
   fillers.forEach((ws) => ws.close());
   await C.ctx.close();
@@ -193,12 +230,12 @@ await A.page.click("#room-name");
 await A.page.waitForFunction(() => [...document.querySelectorAll("#room-list button")].some((b) => !b.disabled), null, { timeout: 8000 });
 const target = await A.page.evaluate(() => {
   const b = [...document.querySelectorAll("#room-list button")].find((b) => !b.disabled);
-  const n = Number(b.textContent.match(/제(\d+)열람실/)[1]);
+  const n = Number(b.textContent.match(/(\d+)관/)[1]);
   b.click();
   return n;
 });
 await A.page.waitForFunction((n) => window.__hyu.net.room === n && window.__hyu.net.state === "online", target, { timeout: 10000 });
-ok((await A.page.textContent("#room-name")) === `제${target}열람실`, `A 가 열람실 목록에서 제${target}열람실로 옮겨 감`);
+ok((await A.page.textContent("#room-name")) === `${target}관 열람실`, `A 가 관 목록에서 ${target}관으로 옮겨 감`);
 
 await A.ctx.close();
 await browser.close();

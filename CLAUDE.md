@@ -19,24 +19,24 @@ preview.html            픽셀 시안 보드 (개발 서버 전용, 배포 안 �
 styles.html             그래픽 대안 시안 A·B·C (개발 서버 전용, src/styles/, `node scripts/styles-shot.mjs`)
 src/main.ts             앱 시작점: 입장, 화면 누르기, 다른 사람 표시, 하단 독, 시트, 타이머
 src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM 금지)
-  layout.ts             방 배치: 좌석·소품 좌표, 입장 위치
+  layout.ts             한 관 배치: 열람실(0~320) | 칸막이·문 | 라운지(328~560), 좌석(책상·안락의자·소파·바)·소품 좌표
   names.ts              자동 별명 목록 (서버는 이 목록의 이름만 받음)
-  protocol.ts           메시지 형식, 정원(16), 입력 검사
+  protocol.ts           메시지 형식, 정원(16), 입력 검사, 의견 보내기 검사
   catalog.json / .ts    서가 작품 목록 (저작권 만료 작품만, 서버는 이 id 만 "읽는 중"으로 전달)
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
-src/config.ts           운영 설정 (후원 링크 DONATE_URL)
-src/art/hd/             지금 쓰는 HD 그림 480x288 (px 붓, chars 미니미, room 방·조명 지도)
+src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR)
+src/art/hd/             지금 쓰는 HD 그림 840x288 (px 붓, chars 미니미, room 열람실·조명 지도, lounge 라운지·칸막이)
 src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, icons, room) — 입장 초상·아이콘에 사용
   sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)
   xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌, path 길찾기, avatar 한 사람, scene 그리기, view 카메라)
-src/state/              브라우저 저장, 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts)
+src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts)
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
 src/ui/                 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트(photo.ts), 대화창 뒤 막기(inert.ts)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
-worker/index.ts         Cloudflare Worker: /ws 만 처리, 나머지는 정적 파일
+worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/feedback, /feedback(운영자 의견함) 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
-worker/lobby.ts         안내 데스크 Durable Object 하나: 열람실별 인원·오늘 발걸음·함께 옮겨 적은 줄 → GET /api/rooms
+worker/lobby.ts         안내 데스크 Durable Object 하나: 관별 인원·오늘 발걸음·함께 옮겨 적은 줄(GET /api/rooms), 의견함
 scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
 ```
@@ -48,8 +48,8 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함 → 열람실 목록 → 함께 읽는 시간
-- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 정원 초과(17번째 → 다음 열람실) + 열람실 옮기기
+- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 나의 기록 → 의견 보내기 → 관 목록 → 함께 읽는 시간
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 의견함(빈도 제한·비밀값) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
@@ -64,6 +64,9 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `wrangler.jsonc` 를 바꾸면 `npm run check` 가 `worker-configuration.d.ts`(타입, git 에 안 올림)를 다시 만든다.
 - Durable Object 클래스를 추가·이름 변경할 때는 `migrations` 에 새 tag 를 덧붙인다 (기존 tag 는 고치지 않는다).
 - 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.
+  (빌드 결과는 GitHub 커밋 체크로도 보인다: `gh api repos/richer1play/hyoolib/commits/<커밋>/check-runs`)
+- 의견함 비밀값 `FEEDBACK_KEY` 는 대시보드(Worker → 설정 → 변수 및 비밀, 유형 "비밀")에만 둔다. 저장소·대화에 적지 않는다.
+  의견 읽기: `https://<주소>/feedback?key=<비밀값>`. 로컬 시험은 `wrangler dev --var FEEDBACK_KEY:test-key`.
 - 실제 주소: https://hyoolib.richer1play.workers.dev — 푸시하고 1~2분 뒤 `npm run shot:live` 로 반영됐는지 확인한다 (화면의 `/assets/index-*.js` 이름이 로컬 `npm run build` 결과와 같으면 최신).
 
 ## 작업 규칙

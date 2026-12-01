@@ -1,5 +1,5 @@
 // 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머 → 서가 → 음악
-// → 필사 → 사진 → 후원함 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
+// → 필사 → 사진 → 후원함(QR 읽기) → 라운지(소파) → 나의 기록 → 의견 보내기 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
 // 사용: npm run shot:app                 → 내 컴퓨터의 개발 서버를 점검, shots/app-*.png
 //      npm run shot:live                → 배포된 실제 사이트를 점검, shots/live-*.png
 import { createServer } from "vite";
@@ -7,6 +7,8 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
+const jsQR = require("jsqr");
+const DONATE_URL = "https://qr.kakaopay.com/Ej7p1ZjML";
 let pw;
 try {
   pw = require("playwright");
@@ -28,7 +30,9 @@ async function run(name, contextOptions, query = "") {
   const ctx = await browser.newContext(contextOptions);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
-  page.on("console", (m) => m.type() === "error" && problems.push(`[${name}] ${m.text()}`));
+  // 개발 서버에는 /api/ 가 없으니(혼자 모드) 그 404 만 빼고, 나머지 못 불러온 파일은 문제로 본다
+  page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
+  page.on("response", (r) => r.status() >= 400 && !(!SITE && new URL(r.url()).pathname.startsWith("/api/")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
   await page.goto(URL_TO_TEST + query);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
@@ -164,16 +168,66 @@ async function run(name, contextOptions, query = "") {
   await page.screenshot({ path: `shots/${PREFIX}-${name}-9-photo.png` });
   await page.keyboard.press("Escape");
 
-  // 10) 기증함 누르기 (휴대폰은 화면이 좁으니 보일 때까지 그쪽으로 걸어간다)
+  // 10) 후원함 누르기 (휴대폰은 화면이 좁으니 보일 때까지 그쪽으로 걸어간다)
+  //     컴퓨터: QR 을 읽어서 카카오페이 주소가 맞는지 / 휴대폰: 바로 여는 버튼의 주소
   await walkToSee(195, 178);
   await tapWorld(195, 178);
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "휴앤서관 후원", null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10-donate.png` });
+  const donate = await page.evaluate(() => {
+    const qr = document.getElementById("donate-qr");
+    const a = document.getElementById("donate-link");
+    let px = null;
+    if (qr) {
+      const c = document.createElement("canvas");
+      c.width = qr.width + 40;
+      c.height = qr.height + 40;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(qr, 20, 20);
+      px = { w: c.width, h: c.height, d: [...ctx.getImageData(0, 0, c.width, c.height).data] };
+    }
+    return { href: a?.href, button: a?.className, target: a?.target, px };
+  });
+  const decoded = donate.px ? jsQR(Uint8ClampedArray.from(donate.px.d), donate.px.w, donate.px.h)?.data : null;
+  if (donate.href !== DONATE_URL) problems.push(`[${name}] 후원 링크가 다름: ${donate.href}`);
+  if (donate.px && decoded !== DONATE_URL) problems.push(`[${name}] QR 을 읽은 주소가 다름: ${decoded}`);
+  const donateInfo = donate.px ? `컴퓨터 QR → ${decoded}` : `휴대폰 버튼(${donate.button}) → ${donate.href}`;
   await page.keyboard.press("Escape");
 
-  // 11) 열람실 목록
+  // 10-2) 문을 지나 라운지로 → 소파에 앉기 → 벽난로
+  await walkToSee(330, 128);
+  await tapWorld(334, 128);
+  await page.waitForFunction(() => document.getElementById("room-name").textContent.includes("라운지"), null, { timeout: 10000 });
+  await walkToSee(444, 140);
+  await tapWorld(444, 140); // 가운데 소파 자리
+  await page.waitForFunction(() => window.__hyu.me.seat?.id === "ls2", null, { timeout: 10000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b-lounge.png` });
+  const lounge = await page.textContent("#room-name");
+  await page.click("#stand-up");
+
+  // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")
+  await page.click("#menu-chip");
+  await page.click("#mn-rec");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "나의 열람 기록");
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10c-record.png` });
+  await page.keyboard.press("Escape");
+  await page.click("#menu-chip");
+  await page.click("#mn-fb");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "의견 보내기");
+  await page.click('#sheet [data-kind="바라요"]');
+  await page.fill("#fb-text", "라운지에 창문도 있으면 좋겠어요.");
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10d-feedback.png` });
+  await page.click("#fb-send");
+  await page.waitForFunction(() => /보낼 수 없어요|고마워요/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
+  const fbToast = await page.textContent("#toast");
+  await page.keyboard.press("Escape");
+
+  // 11) 관 목록
   await page.click("#room-name");
-  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "열람실");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "휴앤서관");
   await page.waitForFunction(() => !document.getElementById("rooms-today").textContent.includes("둘러보는 중"), null, { timeout: 8000 });
   const rooms = await page.textContent("#sheet-body");
   await page.screenshot({ path: `shots/${PREFIX}-${name}-11-rooms.png` });
@@ -186,11 +240,11 @@ async function run(name, contextOptions, query = "") {
     together = await page.textContent("#together-text");
     await page.screenshot({ path: `shots/${PREFIX}-${name}-12-together.png` });
     await page.click("#together-read");
-    await page.waitForFunction(() => document.querySelectorAll("#reader-text p").length > 1, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.getElementById("reader-text").innerText.trim().length > 10, null, { timeout: 10000 });
     together += ` → ${await page.textContent("#reader-title")}`;
     await page.click("#reader-close");
   }
-  Object.assign(reading, { copied, photo, rooms: rooms.slice(0, 40), together });
+  Object.assign(reading, { copied, photo, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
   console.log(name, JSON.stringify({ walking, ...state, reading }));
   await ctx.close();
 }

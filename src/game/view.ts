@@ -3,7 +3,7 @@
 // 위치(카메라·터치)는 논리 좌표(320x192). 그림 1px = 논리 1/1.5px.
 
 import { ROOM_W, ROOM_H } from "./world";
-import { ART_W, ART_H, ART } from "../art/hd/px";
+import { ART_W, ART_H, ART, READ_ART_W } from "../art/hd/px";
 import type { Label } from "./scene";
 import type { Point } from "./path";
 
@@ -34,10 +34,11 @@ export class View {
     this.canvas.height = Math.round(rect.height * this.dpr);
     const W = this.canvas.width;
     const H = this.canvas.height;
-    const fit = Math.floor(Math.min(W / ART_W, H / ART_H));
+    // 한 관 전체(열람실+라운지)는 넓으니 열람실 너비를 기준으로 맞추고, 나머지는 카메라가 따라간다
+    const fit = Math.floor(Math.min(W / READ_ART_W, H / ART_H));
     const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / CHAR_ART_PX);
     // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게
-    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (ART_W / 2)));
+    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (READ_ART_W / 2)));
     this.artScale = Math.max(1, fit, minScale, fillHeight);
     this.scale = this.artScale * ART;
     this.ctx.imageSmoothingEnabled = false;

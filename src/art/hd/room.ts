@@ -1,7 +1,8 @@
 // HD 열람실 (480x288). 배치는 shared/layout.ts(320x192)를 1.5배 해서 쓴다.
 // 밤 조명: 장면을 다 그린 뒤 "어둡게 덮는 지도(곱하기)" + "빛 지도(더하기)" 를 얹는다 (시간대별로 한 번만 계산).
 
-import { Px, rng, canvas, A, ART_W, ART_H } from "./px";
+import { Px, rng, canvas, A, ART_W, ART_H, READ_ART_W } from "./px";
+import { loungeBackgroundHD, partitionHD, LOUNGE_LIGHTS } from "./lounge";
 import { TABLES, PROPS } from "../../shared/layout";
 import { singan, hyuGlyph } from "../room";
 import type { TimeOfDay } from "../sky";
@@ -104,7 +105,7 @@ function curtain(p: Px, x: number, y: number, h: number, flip: boolean) {
   p.rect(x - 1, y + h - 26, 13, 3, K.brass);
 }
 
-function bookshelf(p: Px, x: number, y: number, w: number, h: number, seed: number) {
+export function bookshelfHD(p: Px, x: number, y: number, w: number, h: number, seed: number) {
   const r = rng(seed);
   p.rect(x - 2, y - 3, w + 4, 5, K.woodM);
   p.hline(x - 2, y - 3, w + 4, K.woodH);
@@ -195,21 +196,22 @@ export function garlandLightsHD(p: Px, tMs: number) {
 /** 움직이지 않는 배경: 벽, 서가, 커튼, 명패, 바닥, 러그, 매트 (창틀은 windowOverlayHD) */
 export function drawBackgroundHD(p: Px, opts: { xmas?: boolean } = {}) {
   const r = rng(5);
+  const RW = READ_ART_W;
   // 벽
-  p.rect(0, 0, ART_W, 108, K.wall);
-  for (let x = 0; x < ART_W; x += 10) p.dither(x, 10, 2, 76, K.wall, K.wallShade, 0.5);
-  p.rect(0, 0, ART_W, 9, K.beam);
-  p.hline(0, 9, ART_W, K.beam2);
+  p.rect(0, 0, RW, 108, K.wall);
+  for (let x = 0; x < RW; x += 10) p.dither(x, 10, 2, 76, K.wall, K.wallShade, 0.5);
+  p.rect(0, 0, RW, 9, K.beam);
+  p.hline(0, 9, RW, K.beam2);
   // 징두리
-  p.rect(0, 84, ART_W, 24, K.woodL);
-  p.hline(0, 84, ART_W, K.woodH);
-  for (let x = 6; x < ART_W; x += 30) {
+  p.rect(0, 84, RW, 24, K.woodL);
+  p.hline(0, 84, RW, K.woodH);
+  for (let x = 6; x < RW; x += 30) {
     p.rect(x, 89, 22, 14, K.woodM);
     p.rect(x + 1, 90, 20, 12, K.woodL);
   }
-  p.rect(0, 105, ART_W, 3, K.beam);
-  bookshelf(p, 9, 12, 174, 96, 3);
-  bookshelf(p, 297, 12, 174, 96, 9);
+  p.rect(0, 105, RW, 3, K.beam);
+  bookshelfHD(p, 9, 12, 174, 96, 3);
+  bookshelfHD(p, 297, 12, 174, 96, 9);
   curtain(p, 188, 12, 80, false);
   curtain(p, 281, 12, 80, true);
   // 창유리 자리(밤하늘 기본값; 실제로는 scene 이 하늘을 덮어 그림)
@@ -223,15 +225,15 @@ export function drawBackgroundHD(p: Px, opts: { xmas?: boolean } = {}) {
   let y = 108;
   for (let row = 0; y < ART_H; row++) {
     const hgt = 7 + Math.floor(row * 0.5);
-    p.rect(0, y, ART_W, hgt, row % 2 ? K.floor1 : K.floor2);
-    p.hline(0, y, ART_W, K.floorLine);
-    p.hline(0, y + 1, ART_W, K.floor3);
+    p.rect(0, y, RW, hgt, row % 2 ? K.floor1 : K.floor2);
+    p.hline(0, y, RW, K.floorLine);
+    p.hline(0, y + 1, RW, K.floor3);
     const off = (row * 37) % 60;
-    for (let x = off; x < ART_W; x += 60) p.vline(x, y, hgt, K.floorLine);
-    for (let k = 0; k < 10; k++) p.hline(Math.floor(r() * ART_W), y + 2 + Math.floor(r() * Math.max(1, hgt - 3)), 3 + Math.floor(r() * 5), "rgba(90,55,30,0.3)");
+    for (let x = off; x < RW; x += 60) p.vline(x, y, hgt, K.floorLine);
+    for (let k = 0; k < 10; k++) p.hline(Math.floor(r() * RW), y + 2 + Math.floor(r() * Math.max(1, hgt - 3)), 3 + Math.floor(r() * 5), "rgba(90,55,30,0.3)");
     y += hgt;
   }
-  p.rect(0, 108, ART_W, 3, "rgba(20,10,5,0.3)");
+  p.rect(0, 108, RW, 3, "rgba(20,10,5,0.3)");
   // 러그
   const rx = A(96);
   const ry = A(140);
@@ -255,6 +257,9 @@ export function drawBackgroundHD(p: Px, opts: { xmas?: boolean } = {}) {
   // 입구 매트
   p.rect(210, 276, 60, 12, K.cushion);
   p.rect(212, 278, 56, 10, "#c05a50");
+  // 라운지와 칸막이 벽
+  loungeBackgroundHD(p, !!opts.xmas);
+  partitionHD(p);
   if (opts.xmas) garland(p);
 }
 
@@ -527,6 +532,10 @@ export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement
   };
   for (const l of LAMPS) lift(l.x, l.y - 4, 95, 62);
   if (xmas) lift(TREE.cx, TREE.base - 36, 40, 44);
+  // 라운지: 벽난로가 가장 밝고, 스탠드·펜던트
+  lift(LOUNGE_LIGHTS.fire.x, LOUNGE_LIGHTS.fire.y + 10, 150, 90);
+  lift(LOUNGE_LIGHTS.lamp.x, LOUNGE_LIGHTS.lamp.y + 30, 80, 56);
+  for (const l of LOUNGE_LIGHTS.pendants) lift(l.x, l.y + 40, 50, 40);
   dp.ctx.globalCompositeOperation = "destination-out";
   dp.ctx.drawImage(mask, WIN.x, WIN.y);
   dp.ctx.globalCompositeOperation = "destination-over";
@@ -540,6 +549,9 @@ export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement
   if (night) gp.light(WIN.x + WIN.w / 2, 128, 64, [120, 150, 255], 0.1, 0.55);
   else gp.light(WIN.x + WIN.w / 2, 128, 70, tod === "day" ? [255, 248, 220] : [255, 170, 110], 0.12, 0.55);
   if (xmas) gp.light(TREE.cx, TREE.base - 36, 40, [255, 170, 110], 0.14);
+  gp.light(LOUNGE_LIGHTS.fire.x, LOUNGE_LIGHTS.fire.y + 6, 110, [255, 140, 60], 0.28 * (night ? 1 : 0.45), 0.6);
+  gp.light(LOUNGE_LIGHTS.lamp.x, LOUNGE_LIGHTS.lamp.y + 24, 64, [255, 200, 130], 0.2 * (night ? 1 : 0.4), 0.8);
+  for (const l of LOUNGE_LIGHTS.pendants) gp.light(l.x, l.y + 30, 40, [255, 210, 150], 0.18 * (night ? 1 : 0.4), 0.8);
 
   const maps = { dark, glow };
   mapCache.set(key, maps);

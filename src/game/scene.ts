@@ -1,4 +1,4 @@
-// 열람실 한 장면 그리기 (HD 480x288):
+// 한 관 장면 그리기 (HD 840x288, 왼쪽 열람실 + 오른쪽 라운지):
 // 배경 → 창밖 하늘·창틀 → (깊이 정렬) 책상·사람·소품 → 밤 조명(곱하기·더하기) → 빛나는 것들 → 말풍선.
 // 위치 계산은 논리 좌표(320x192), 그림은 A()로 1.5배.
 
@@ -9,11 +9,14 @@ import {
   chairBackHD, chairFrontHD, chairOverHD, standHD, musicHD, turntableSpinHD, plantHD,
   treeHD, treeLightsHD, catHD, donationBoxHD, garlandLightsHD, lightMaps, LAMPS,
 } from "../art/hd/room";
+import {
+  armchairBackHD, armchairFrontHD, sofaHD, coffeeTableHD, barHD, stoolHD, floorLampHD, fireHD, loungeBulbsHD,
+} from "../art/hd/lounge";
 import { Painter } from "../art/pixel";
 import { drawBubble } from "../art/icons";
 import { drawSky, skyState, timeOfDay, type SkyState } from "../art/sky";
 import { SEASON } from "../state/season";
-import { TABLES, SEATS, PROPS } from "./world";
+import { TABLES, SEATS, PROPS, LOUNGE } from "./world";
 import type { Avatar } from "./avatar";
 
 export interface Label {
@@ -36,6 +39,8 @@ function floatingNotes(p: Px, x: number, y: number, now: number) {
   }
 }
 
+const STACK = ["#9c3c34", "#3f6e52", "#36557f", "#c99a3c", "#6e4a76", "#b0643c"];
+
 export class Scene {
   readonly canvas = canvas(ART_W, ART_H);
   private p: Px;
@@ -44,6 +49,8 @@ export class Scene {
   catEmoteUntil = 0;
   /** 음악이 흐르는 중 (턴테이블 움직임) */
   musicOn = false;
+  /** 책탑: 앉아 있는 동안 이 시간마다 책상 위에 책이 한 권씩 (최대 6권) */
+  stackUnitMs = 10 * 60_000;
   /** 바닥을 눌렀을 때 잠깐 보이는 표시 (논리 좌표) */
   marker: { x: number; y: number; at: number } | null = null;
 
@@ -118,10 +125,16 @@ export class Scene {
           tableHD(p, t);
           for (const s of seats.filter((s) => s.side === "north")) {
             const who = bySeat.get(s.id);
-            if (who) p.blit(hdOpenBook(who.variant), A(s.x) - 12, ty + 3);
+            if (!who) continue;
+            p.blit(hdOpenBook(who.variant), A(s.x) - 12, ty + 3);
+            this.bookStack(p, who, A(s.x) + 11, ty + 9, s.id);
           }
           const lamp = LAMPS[ti];
           lampHD(p, lamp.x, lamp.y);
+          for (const s of seats.filter((s) => s.side === "south")) {
+            const who = bySeat.get(s.id);
+            if (who) this.bookStack(p, who, A(s.x) + 9, ty + 7, s.id);
+          }
           for (const s of seats.filter((s) => s.side === "south")) {
             const who = bySeat.get(s.id);
             if (!who) {
@@ -142,6 +155,47 @@ export class Scene {
     else items.push({ y: PROPS.plantR.y + 27, draw: () => plantHD(p, A(PROPS.plantR.x), A(PROPS.plantR.y)) });
     items.push({ y: PROPS.cat.y + 8, draw: () => catHD(p, this.xmas) });
     items.push({ y: PROPS.donate.y + 14, draw: () => donationBoxHD(p) });
+
+    // ── 라운지 ──
+    const seatOf = (id: string) => SEATS.find((s) => s.id === id)!;
+    items.push({ y: LOUNGE.coffee.y + 10, draw: () => coffeeTableHD(p) });
+    LOUNGE.armchairs.forEach((a, i) => {
+      items.push({
+        y: a.y + 6,
+        draw: () => {
+          const cx = A(a.x);
+          const sy = A(a.y);
+          armchairBackHD(p, cx, sy, i);
+          const who = bySeat.get(seatOf(`la${i + 1}`).id);
+          if (who) p.blit(hdMinimi(who.variant, "sit"), cx - 13, sy - 27);
+          armchairFrontHD(p, cx, sy, i);
+        },
+      });
+    });
+    items.push({
+      y: LOUNGE.sofa.y + 10,
+      draw: () => {
+        for (const s of SEATS.filter((s) => s.kind === "sofa")) {
+          const who = bySeat.get(s.id);
+          if (who) p.blit(hdMinimi(who.variant, "sitBack"), A(s.x) - 13, A(s.y) - 30);
+        }
+        sofaHD(p);
+      },
+    });
+    items.push({
+      y: LOUNGE.bar.y + 22,
+      draw: () => {
+        barHD(p);
+        const ty = A(LOUNGE.bar.y);
+        for (const s of SEATS.filter((s) => s.kind === "stool")) {
+          const who = bySeat.get(s.id);
+          if (who) p.blit(hdMinimi(who.variant, "sitBack"), A(s.x) - 13, ty - 1);
+          stoolHD(p, A(s.x), ty);
+        }
+      },
+    });
+    items.push({ y: LOUNGE.lamp.y, draw: () => floorLampHD(p) });
+    items.push({ y: LOUNGE.plant.y + 27, draw: () => plantHD(p, A(LOUNGE.plant.x), A(LOUNGE.plant.y)) });
 
     for (const a of avatars) {
       if (a.seat) continue;
@@ -167,6 +221,8 @@ export class Scene {
 
     // ── 빛나는 것들 ──
     for (const l of LAMPS) lampBulbHD(p, l.x, l.y);
+    fireHD(p, now);
+    loungeBulbsHD(p, now);
     if (this.xmas) {
       treeLightsHD(p, now);
       garlandLightsHD(p, now);
@@ -193,5 +249,22 @@ export class Scene {
       return { text: a.name, x: head.x, y: head.y - (bubble ? 10 : 2), me: isMe };
     };
     return [...named.filter((a) => a !== me).map((a) => label(a, false)), label(me, true)];
+  }
+
+  /** 책탑: 앉은 지 오래될수록 책상 위에 책이 쌓인다 (모두에게 보임) */
+  private bookStack(p: Px, who: Avatar, x: number, baseY: number, seed: string) {
+    if (who.satAt === null) return;
+    const n = Math.min(6, Math.floor((performance.now() - who.satAt) / this.stackUnitMs));
+    let h = 0;
+    for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    for (let i = 0; i < n; i++) {
+      const w = 9 + ((h >> i) & 3);
+      const dx = ((h >> (i + 3)) & 3) - 1;
+      const c = STACK[(h + i * 7) % STACK.length];
+      const y = baseY - i * 3;
+      p.rect(x + dx - 1, y - 1, w + 2, 4, "#3a2420");
+      p.rect(x + dx, y, w, 2, c);
+      p.hline(x + dx, y + 2, w, "#f3e7cf");
+    }
   }
 }

@@ -1,11 +1,13 @@
 // 열람실의 "규칙" 데이터: 어디를 걸을 수 있는지, 좌석·소품을 누르면 어디로 가는지.
 // 그림은 art/room.ts, 여기는 좌표와 충돌만.
 
-import { ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, type Seat } from "../shared/layout";
+import {
+  ROOM_W, ROOM_H, TABLES, SEATS, PROPS, SPAWN, LOUNGE, WALL_X, WALL_W, DOOR, zoneAt, ZONE_NAME, type Seat, type Zone,
+} from "../shared/layout";
 import { SEASON } from "../state/season";
 
-export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN, PROPS };
-export type { Seat };
+export { ROOM_W, ROOM_H, TABLES, SEATS, SPAWN, PROPS, LOUNGE, zoneAt, ZONE_NAME };
+export type { Seat, Zone };
 
 /** 캐릭터 발 위치 기준으로 못 가는 사각형들 */
 interface Rect {
@@ -26,6 +28,16 @@ const BLOCKERS: Rect[] = [
     : { x: PROPS.plantR.x, y: PROPS.plantR.y, w: 16, h: 30 },
   { x: PROPS.cat.x - 2, y: PROPS.cat.y + 2, w: 18, h: 8 },
   { x: PROPS.donate.x - 1, y: PROPS.donate.y + 8, w: 18, h: 8 }, // 후원함 (윗부분은 앞으로 지나가도 됨)
+  // 칸막이 벽 (문 자리만 비움)
+  { x: WALL_X - 2, y: 72, w: WALL_W + 4, h: DOOR.y0 - 72 },
+  { x: WALL_X - 2, y: DOOR.y1, w: WALL_W + 4, h: ROOM_H - DOOR.y1 },
+  // 라운지
+  { x: LOUNGE.bar.x - 2, y: 78, w: LOUNGE.bar.w + 4, h: 30 },
+  { x: LOUNGE.coffee.x - 2, y: LOUNGE.coffee.y - 2, w: LOUNGE.coffee.w + 4, h: 14 },
+  { x: LOUNGE.sofa.x - 2, y: LOUNGE.sofa.y - 8, w: LOUNGE.sofa.w + 4, h: 14 },
+  ...LOUNGE.armchairs.map((a) => ({ x: a.x - 11, y: a.y - 8, w: 22, h: 12 })),
+  { x: LOUNGE.lamp.x - 4, y: LOUNGE.lamp.y - 4, w: 8, h: 6 },
+  { x: LOUNGE.plant.x, y: LOUNGE.plant.y, w: 16, h: 30 },
 ];
 
 const MARGIN = 6; // 방 가장자리 여백
@@ -37,19 +49,35 @@ export function isWalkable(x: number, y: number): boolean {
 
 /** 좌석에 앉기 전에 서는 자리 (발 위치) */
 export function seatApproach(s: Seat): { x: number; y: number } {
-  const t = TABLES[s.table];
-  return s.side === "north" ? { x: s.x, y: t.y - 6 } : { x: s.x, y: t.y + 32 };
+  switch (s.kind) {
+    case "desk":
+      return s.side === "north" ? { x: s.x, y: s.y - 6 } : { x: s.x, y: s.y + 32 };
+    case "armchair":
+      return { x: s.x, y: s.y + 12 };
+    case "sofa":
+      return { x: s.x, y: s.y + 16 };
+    case "stool":
+      return { x: s.x, y: s.y + 34 };
+  }
 }
 
-/** 앉은 캐릭터의 그림 왼쪽 위 좌표 */
+/** 앉은 캐릭터의 머리 꼭대기 - (8, 0) (말풍선·이름표 위치 계산용, 논리 좌표) */
 export function seatSpritePos(s: Seat): { x: number; y: number } {
-  const t = TABLES[s.table];
-  return s.side === "north" ? { x: s.x - 8, y: t.y - 16 } : { x: s.x - 8, y: t.y - 1 };
+  switch (s.kind) {
+    case "desk":
+      return s.side === "north" ? { x: s.x - 8, y: s.y - 16 } : { x: s.x - 8, y: s.y - 1 };
+    case "armchair":
+      return { x: s.x - 8, y: s.y - 18 };
+    case "sofa":
+      return { x: s.x - 8, y: s.y - 20 };
+    case "stool":
+      return { x: s.x - 8, y: s.y - 1 };
+  }
 }
 
 // ── 누를 수 있는 것들 ───────────────────────────────
 
-export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate";
+export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate" | "fire" | "bar";
 
 interface SpotDef {
   id: Spot;
@@ -65,6 +93,10 @@ export const SPOTS: SpotDef[] = [
   { id: "shelf", hit: { x: 6, y: 8, w: 116, h: 64 }, approach: { x: 64, y: 86 } },
   { id: "shelf", hit: { x: 198, y: 8, w: 116, h: 64 }, approach: { x: 256, y: 86 } },
   { id: "window", hit: { x: 126, y: 8, w: 68, h: 64 }, approach: { x: 160, y: 86 } },
+  // 라운지
+  { id: "shelf", hit: { x: LOUNGE.shelf.x, y: 8, w: LOUNGE.shelf.w, h: 64 }, approach: { x: LOUNGE.shelf.x + 30, y: 86 } },
+  { id: "fire", hit: { x: LOUNGE.fire.x, y: 20, w: LOUNGE.fire.w, h: 56 }, approach: { x: LOUNGE.fire.x + 24, y: 104 } },
+  { id: "bar", hit: { x: LOUNGE.bar.x - 4, y: 14, w: LOUNGE.bar.w + 8, h: 76 }, approach: { x: LOUNGE.bar.x + 23, y: 118 } },
 ];
 
 function inRect(x: number, y: number, r: Rect) {
@@ -74,11 +106,16 @@ function inRect(x: number, y: number, r: Rect) {
 /** 클릭한 곳이 어떤 좌석인지 (의자·앉은 사람 영역) */
 export function seatAt(x: number, y: number): Seat | undefined {
   return SEATS.find((s) => {
-    const t = TABLES[s.table];
     const r =
-      s.side === "north"
-        ? { x: s.x - 8, y: t.y - 18, w: 16, h: 20 }
-        : { x: s.x - 8, y: t.y + 9, w: 16, h: 18 };
+      s.kind === "desk"
+        ? s.side === "north"
+          ? { x: s.x - 8, y: s.y - 18, w: 16, h: 20 }
+          : { x: s.x - 8, y: s.y + 9, w: 16, h: 18 }
+        : s.kind === "armchair"
+          ? { x: s.x - 10, y: s.y - 18, w: 20, h: 24 }
+          : s.kind === "sofa"
+            ? { x: s.x - 8, y: s.y - 14, w: 16, h: 22 }
+            : { x: s.x - 7, y: s.y + 4, w: 14, h: 24 };
     return inRect(x, y, r);
   });
 }

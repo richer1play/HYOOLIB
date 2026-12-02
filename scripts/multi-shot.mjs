@@ -69,7 +69,7 @@ if (!SITE) {
     "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`,
     "--var", "LIBRARY_KEY:test-lib-key", "--var", `LIBRARY_API:http://127.0.0.1:${LIB_PORT}`,
     // 의견함 빈도 제한을 시험에서 빨리 보려고: 다시 보내기 2초, 한 곳에서 하루 3건 (실제: 30초, 5건)
-    "--var", "FEEDBACK_GAP_SEC:2", "--var", "FEEDBACK_PER_WHO:3"], {
+    "--var", "FEEDBACK_GAP_SEC:2", "--var", "FEEDBACK_PER_WHO:3", "--test-scheduled"], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -421,6 +421,27 @@ if (!SITE) {
   const after = await fetch(`${BASE}/feedback/stats`, { headers: { Cookie: globalThis.fbCookie } });
   ok(noConfirm.status === 400 && tooNew.status === 400 && (localTry.status === 500 ? localText.includes("로컬 개발 서버") : localTry.status === 200) && after.status === 200,
     `비상 복구: 확인 문구·시각 검사, 로컬에서는 안전하게 실패 (${noConfirm.status}, ${tooNew.status}, ${localTry.status}) 뒤에도 통계 정상`);
+  // 주간 보고: 매주 월요일 예약 실행을 시험에서 바로 불러 봄 → 분석·백업 저장, 메일 한 통 (두 번 불러도 한 번만)
+  const mailsBefore = mails.length;
+  const sch1 = await fetch(`${BASE}/__scheduled?cron=0+0+*+*+1`);
+  await new Promise((r) => setTimeout(r, 800));
+  const sch2 = await fetch(`${BASE}/feedback/weekly`, { method: "POST", redirect: "manual", headers: { Cookie: globalThis.fbCookie } });
+  for (let i = 0; i < 20 && mails.length <= mailsBefore; i++) await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, 500));
+  const weeklyMails = mails.slice(mailsBefore).filter((m) => m.body.subject.includes("주간 보고"));
+  const weekEnd = new Date(Date.now() + 9 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+  const statsWeek = await (await fetch(`${BASE}/feedback/stats`, { headers: { Cookie: globalThis.fbCookie } })).text();
+  const wb = await fetch(`${BASE}/feedback/backup?week=${weekEnd}`, { headers: { Cookie: globalThis.fbCookie } });
+  const wbj = wb.ok ? await wb.json() : null;
+  ok(
+    sch1.ok && sch2.status === 303 && weeklyMails.length === 1 && weeklyMails[0].body.text.includes("가설 판정") &&
+      statsWeek.includes("주간 보고") && statsWeek.includes(`backup?week=${weekEnd}`) && wbj?.kind === "hyoolib-backup" && wbj.days.some((d) => d.date === today),
+    `주간 보고: 예약 실행 → 지난 7일 분석·백업 저장, 메일은 한 통만 (${weeklyMails.length}), 주별 백업 내려받기 (${wb.status})`,
+  );
+  const weekShot = await A.ctx.newPage();
+  await weekShot.setViewportSize({ width: 430, height: 900 });
+  await weekShot.setContent(statsWeek);
+  await weekShot.screenshot({ path: `shots/${PREFIX}-stats-weekly.png`, fullPage: true });
   // 나가기: 쿠키를 지움
   const out = await fetch(`${BASE}/feedback/logout`, { redirect: "manual", headers: { Cookie: globalThis.fbCookie } });
   ok(out.status === 303 && /hyu_fb=;.*Max-Age=0/.test(out.headers.get("set-cookie") ?? ""), "의견함 나가기: 쿠키를 지움");

@@ -22,6 +22,8 @@
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
     { "tag": "v2", "new_sqlite_classes": ["Lobby"] } // 안내 데스크 (열람실 목록·오늘의 숫자)
   ],
+  // 매주 월요일 00:00 UTC = 한국 시각 오전 9시: 주간 보고·백업 (무료 등급 예약 실행 5개 중 1개)
+  "triggers": { "crons": ["0 0 * * 1"] },
   "workers_dev": true,
   "observability": { "enabled": false }
 }

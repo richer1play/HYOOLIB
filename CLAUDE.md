@@ -43,7 +43,8 @@ worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/stand, /api/fee
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
 worker/lobby.ts         안내 데스크 Durable Object 하나: 관별 인원·오늘 발걸음·함께 옮겨 적은 줄(GET /api/rooms), 의견함(180일 뒤 삭제), 신간 매대 목록
 worker/stand.ts         도서관 정보나루 인기대출도서 받아 오기 (하루 한 번, 비밀값 LIBRARY_KEY)
-worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV
+worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV,
+                        주간 보고 (매주 월 9시 예약 실행 wrangler.jsonc triggers → 지난 7일 분석 + 백업 12주, '지금 만들기' 버튼)
 scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md), 비상 대응 안내서 (OPERATIONS.md: 코드 되돌리기·데이터 시점 복구·비밀값 교체)
 ```
@@ -56,7 +57,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
 - `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(차 한 잔) → 독서 소품 진열대 → 광고 문의 → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
-- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV·주간 보고 --test-scheduled) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기

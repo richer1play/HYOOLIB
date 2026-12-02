@@ -10,7 +10,7 @@
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
 import type { Feedback } from "./lobby";
-import { statsCsv, statsPage } from "./stats";
+import { statsCsv, statsPage, weekReportText, weekReportsHtml } from "./stats";
 
 export { Room } from "./room";
 export { Lobby } from "./lobby";
@@ -57,25 +57,29 @@ interface MailEnv {
   FEEDBACK_KEY?: string;
 }
 
-/** 의견을 운영자 메일로. 실패해도 의견은 이미 의견함에 저장돼 있다 */
-async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text: string; contact?: string }, host: string) {
+/** 운영자 메일 (Resend, 비밀값이 있을 때만). 실패해도 의견·보고는 이미 저장돼 있다 */
+async function sendMail(env: Env & MailEnv, subject: string, text: string) {
   if (!env.RESEND_API_KEY || !env.FEEDBACK_TO) return;
-  const when = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
-  const head = fb.text.replace(/\s+/g, " ").slice(0, 40);
   try {
     await fetch(env.RESEND_URL ?? "https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: "휴앤서관 의견함 <onboarding@resend.dev>",
-        to: [env.FEEDBACK_TO],
-        subject: `[휴앤서관 의견] ${fb.kind ?? "의견"} · ${head}`,
-        text: `${when} (한국 시각)\n종류: ${fb.kind ?? "-"}${fb.contact ? `\n연락처: ${fb.contact}` : ""}\n\n${fb.text}\n\n— 휴앤서관 의견함 · 모아 보기: https://${host}/feedback?key=…`,
-      }),
+      body: JSON.stringify({ from: "휴앤서관 의견함 <onboarding@resend.dev>", to: [env.FEEDBACK_TO], subject, text }),
     });
   } catch {
-    /* 메일이 안 가도 의견함에는 남아 있음 */
+    /* 메일이 안 가도 의견함·통계에는 남아 있음 */
   }
+}
+
+/** 의견을 운영자 메일로 */
+async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text: string; contact?: string }, host: string) {
+  const when = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+  const head = fb.text.replace(/\s+/g, " ").slice(0, 40);
+  await sendMail(
+    env,
+    `[휴앤서관 의견] ${fb.kind ?? "의견"} · ${head}`,
+    `${when} (한국 시각)\n종류: ${fb.kind ?? "-"}${fb.contact ? `\n연락처: ${fb.contact}` : ""}\n\n${fb.text}\n\n— 휴앤서관 의견함 · 모아 보기: https://${host}/feedback`,
+  );
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -229,15 +233,30 @@ export default {
           const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
           msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
         }
-        const { days, today, stand } = await lobby.statsDays(400);
+        const [{ days, today, stand }, weekly] = await Promise.all([lobby.statsDays(400), lobby.weeklyList(12)]);
         if (url.pathname.endsWith(".csv")) {
           return new Response(statsCsv(days), {
             headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
           });
         }
-        return page(statsPage(days, today, stand, msg));
+        return page(statsPage(days, today, stand, msg, weekReportsHtml(weekly.reports, weekly.backups)));
+      }
+      if (url.pathname === "/feedback/weekly" && request.method === "POST") {
+        // 운영자가 '지금 만들기' 를 누름 (보통은 매주 월요일 오전 9시 예약 실행이 만든다. 같은 주는 한 번만)
+        const { report, fresh } = await lobby.weekly();
+        if (fresh) ctx.waitUntil(sendMail(env as Env & MailEnv, `[휴앤서관 주간 보고] ${report.start} ~ ${report.end}`, `${weekReportText(report)}\n\n— 자세히: 통계 페이지 /feedback/stats`));
+        return new Response(null, { status: 303, headers: { location: "/feedback/stats", ...PAGE_SEC } });
       }
       if (url.pathname === "/feedback/backup") {
+        const week = url.searchParams.get("week");
+        if (week) {
+          // 매주 자동으로 남긴 백업
+          const wb = await lobby.weekBackup(week);
+          if (!wb) return page("그 주의 백업이 없어요.", 404);
+          return new Response(JSON.stringify(wb, null, 1), {
+            headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-backup-week-${week}.json"`, ...PAGE_SEC },
+          });
+        }
         const b = await lobby.exportBackup();
         const day = new Date(b.at + 9 * 3600_000).toISOString().slice(0, 10);
         return new Response(JSON.stringify(b, null, 1), {
@@ -334,5 +353,16 @@ export default {
     const fwd = new Request(forward, request);
     fwd.headers.set("x-hyu-who", await whoHash(request));
     return env.ROOMS.getByName(`room-${n}`).fetch(fwd);
+  },
+  /** 매주 월요일 오전 9시(한국 시각, wrangler.jsonc triggers): 지난 7일 분석 + 백업 → 통계 페이지 '주간 보고' (메일 설정이 있으면 메일로도) */
+  async scheduled(_controller, env, ctx): Promise<void> {
+    ctx.waitUntil(
+      (async () => {
+        const { report, fresh } = await env.LOBBY.getByName("lobby").weekly();
+        if (fresh) {
+          await sendMail(env as Env & MailEnv, `[휴앤서관 주간 보고] ${report.start} ~ ${report.end}`, `${weekReportText(report)}\n\n— 자세히: 통계 페이지 /feedback/stats`);
+        }
+      })(),
+    );
   },
 } satisfies ExportedHandler<Env>;

@@ -9,7 +9,7 @@ import { DurableObject } from "cloudflare:workers";
 import { ROOM_CAPACITY, FEEDBACK_KEEP_DAYS, AD_INQUIRY, type LobbySnapshot, type FeedbackKind, type FeedbackIn, type VisitInfo } from "../src/shared/protocol";
 import type { StandData } from "../src/shared/stand";
 import { fetchStand, type StandEnv } from "./stand";
-import { addSession, addVisit, emptyDay, fillDay, type DayStats, type StandStatus } from "./stats";
+import { addSession, addVisit, emptyDay, fillDay, kstDay, makeWeekReport, type DayStats, type StandStatus, type WeekReport } from "./stats";
 import type { SessionInfo } from "./room";
 
 export interface Feedback {
@@ -168,6 +168,40 @@ export class Lobby extends DurableObject<Env> {
     const target = bookmark ?? (await this.ctx.storage.getBookmarkForTime(at!));
     const undo = await this.ctx.storage.onNextSessionRestoreBookmark(target);
     return { target, undo };
+  }
+
+  // ── 주간 보고·백업 (매주 월요일 오전 9시 예약 실행, worker/index.ts scheduled) ──
+
+  /**
+   * 지난 7일(어제까지)을 정리해 wk:끝날짜 로, 그 시점 백업을 bk:끝날짜 로 저장 (백업은 최근 12주만).
+   * 같은 주를 두 번 부르면 처음 것을 그대로 돌려준다 (fresh=false).
+   */
+  async weekly(now = Date.now()): Promise<{ report: WeekReport; fresh: boolean }> {
+    const end = kstDay(now - 86_400_000);
+    const old = await this.ctx.storage.get<WeekReport>(`wk:${end}`);
+    if (old) return { report: old, fresh: false };
+    const from = kstDay(now - 15 * 86_400_000);
+    const m = await this.ctx.storage.list<DayStats>({ prefix: "d:", start: `d:${from}` });
+    const byDate = new Map([...m.values()].map((d) => [d.date, fillDay(d)]));
+    byDate.set(this.today().date, this.day);
+    const report = makeWeekReport(byDate, end, now);
+    const index = [end, ...((await this.ctx.storage.get<string[]>("bk:index")) ?? []).filter((d) => d !== end)];
+    const keep = index.slice(0, 12);
+    await this.ctx.storage.put({ [`wk:${end}`]: report, [`bk:${end}`]: await this.exportBackup(), "bk:index": keep });
+    const drop = index.slice(12).map((d) => `bk:${d}`);
+    if (drop.length) await this.ctx.storage.delete(drop);
+    return { report, fresh: true };
+  }
+
+  /** 주간 보고 (최근 것부터) + 내려받을 수 있는 주별 백업 날짜 */
+  async weeklyList(limit = 12): Promise<{ reports: WeekReport[]; backups: string[] }> {
+    const m = await this.ctx.storage.list<WeekReport>({ prefix: "wk:", reverse: true, limit });
+    return { reports: [...m.values()], backups: (await this.ctx.storage.get<string[]>("bk:index")) ?? [] };
+  }
+
+  async weekBackup(end: string): Promise<unknown | null> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return null;
+    return (await this.ctx.storage.get(`bk:${end}`)) ?? null;
   }
 
   /** 안내 데스크를 다시 시작 (복구 적용). 이 호출은 일부러 실패한다 */

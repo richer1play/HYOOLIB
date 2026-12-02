@@ -213,7 +213,8 @@ export class Scene {
     items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
 
     // ── 조명: 시간대 어둠(곱하기) + 램프·창 빛(더하기) ──
-    const maps = lightMaps(timeOfDay(this.sky.hour), this.xmas, this.mask);
+    const w = this.sky.weather;
+    const maps = lightMaps(timeOfDay(this.sky.hour), this.xmas, this.mask, w === "rain" ? 0.4 : w === "cloudy" ? 0.6 : 1);
     ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(maps.dark, 0, 0);
     ctx.globalCompositeOperation = "lighter";

@@ -511,8 +511,39 @@ const AMBIENT: Record<TimeOfDay, string> = {
 export const LAMPS = TABLES.map((t) => ({ x: A(t.x + t.w / 2), y: A(t.y + 5) }));
 
 const mapCache = new Map<string, LightMaps>();
-export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement): LightMaps {
-  const key = `${tod}:${xmas}`;
+/** 창으로 들어와 바닥에 떨어지는 빛줄기 (입체감 1단계). 시간대마다 색·기울기가 다르고, 흐리거나 비 오면 약하다 */
+const BEAM: Record<TimeOfDay, { c: [number, number, number]; a: number; shift: number }> = {
+  night: { c: [130, 160, 255], a: 0.075, shift: -14 }, // 푸른 달빛
+  dawn: { c: [255, 196, 170], a: 0.08, shift: 34 },
+  day: { c: [255, 244, 214], a: 0.085, shift: 18 },
+  sunset: { c: [255, 158, 96], a: 0.09, shift: -36 },
+};
+
+function windowBeam(ctx: CanvasRenderingContext2D, tod: TimeOfDay, strength: number) {
+  const b = BEAM[tod];
+  const top = WIN.y + WIN.h - 3; // 창턱
+  const bottom = 262; // 바닥 앞쪽
+  // 가장자리를 부드럽게: 조금씩 넓어지는 사다리꼴을 여러 겹 (픽셀 그림에 맞게 계단처럼)
+  for (let k = 0; k < 4; k++) {
+    const g = ctx.createLinearGradient(0, top, 0, bottom);
+    const a = b.a * strength * (1 - k * 0.18);
+    g.addColorStop(0, `rgba(${b.c.join(",")},${a})`);
+    g.addColorStop(0.55, `rgba(${b.c.join(",")},${a * 0.55})`);
+    g.addColorStop(1, `rgba(${b.c.join(",")},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(WIN.x + 10 - k * 3, top);
+    ctx.lineTo(WIN.x + WIN.w - 10 + k * 3, top);
+    ctx.lineTo(WIN.x + WIN.w + 30 + b.shift + k * 7, bottom);
+    ctx.lineTo(WIN.x - 30 + b.shift - k * 7, bottom);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+/** beam: 창 빛줄기 세기 (맑음·눈 1, 흐림 0.6, 비 0.4) */
+export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement, beam = 1): LightMaps {
+  const key = `${tod}:${xmas}:${beam}`;
   const hit = mapCache.get(key);
   if (hit) return hit;
   const night = tod === "night";
@@ -546,6 +577,7 @@ export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement
   const glow = canvas(ART_W, ART_H);
   const gp = new Px(glow.getContext("2d")!);
   for (const l of LAMPS) gp.light(l.x, l.y - 4, 84, [255, 190, 110], 0.24 * (night ? 1 : 0.5), 0.7);
+  windowBeam(gp.ctx, tod, beam);
   if (night) gp.light(WIN.x + WIN.w / 2, 128, 64, [120, 150, 255], 0.1, 0.55);
   else gp.light(WIN.x + WIN.w / 2, 128, 70, tod === "day" ? [255, 248, 220] : [255, 170, 110], 0.12, 0.55);
   if (xmas) gp.light(TREE.cx, TREE.base - 36, 40, [255, 170, 110], 0.14);

@@ -91,7 +91,7 @@ const B = await enter("B", { ...devices["iPhone 13"] });
 const roomB = await B.page.evaluate(() => window.__hyu.net.room);
 ok(roomA === roomB, `두 사람이 같은 열람실 (제${roomA}열람실)`);
 await A.page.waitForFunction(() => window.__hyu.peers.size >= 1, null, { timeout: 5000 });
-ok((await people(A.page)).startsWith("지금 "), `A 화면 인원 표시: ${await people(A.page)}`);
+ok(/^\d+명$/.test(await people(A.page)), `A 화면 인원 표시: ${await people(A.page)}`);
 
 // A 가 t1n2 에 앉고 '공부'
 await A.tapWorld(36 + 34, 104 - 10);
@@ -273,7 +273,7 @@ if (!SITE) {
   }
   await new Promise((r) => setTimeout(r, 300));
   ok(typeof satOfA === "number" && satOfA > 5, `나중에 들어온 사람은 A 가 몇 초째 앉아 있는지 받음 (책탑용, ${satOfA}초)`);
-  await A.page.waitForFunction(() => document.getElementById("people").textContent === "지금 16명", null, { timeout: 10000 });
+  await A.page.waitForFunction(() => document.getElementById("people").textContent === "16명", null, { timeout: 10000 });
   ok(true, "A 화면: 지금 16명");
   const C = await enter("C", { viewport: { width: 1280, height: 860 } });
   const roomC = await C.page.evaluate(() => window.__hyu.net.room);

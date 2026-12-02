@@ -51,7 +51,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 나의 기록(독 버튼에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
+- `npm run shot:app` — 혼자 모드: 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 의견함(빈도 제한·비밀값) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
@@ -83,6 +83,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
 - 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다. (의견 보내기만 운영자에게)
 - 휴대폰: 확대 막기(viewport·touch-action), 길게 누르기 메뉴 막기, 아무도 안 움직이면 30fps, 화면 꺼짐 방지(메뉴에서 끄기)
+- 화면(UI·UX)은 컴퓨터와 휴대폰이 똑같다: 좁다고 숨기지 않고 같은 것을 같은 자리에 둔다. 위쪽 줄은 360px 한 줄에 맞춘다 (docs/PLAN.md).
 - 앱 글꼴은 갈무리11 하나만 내려받는다. 큰 글자는 12px 의 정수배(24, 36, 48px). 예외: 읽기 화면 본문은 기기에 있는 명조체(내려받지 않음).
 - 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간).
 - 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.

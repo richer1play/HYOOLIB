@@ -159,8 +159,9 @@ const saveMusicPrefs = () => {
 };
 function syncMusicChip() {
   const chip = $("#music-chip");
-  chip.replaceChildren("♫", Object.assign(document.createElement("span"), { className: "chip-label", textContent: music.playing ? " 재생 중" : " 음악" }));
+  chip.textContent = "♫"; // 컴퓨터·휴대폰 모두 ♫ 하나 (켜지면 등불색)
   chip.setAttribute("aria-label", music.playing ? "음악 멈추기" : "음악 틀기");
+  chip.title = music.playing ? "음악 멈추기" : "음악 틀기";
   chip.classList.toggle("running", music.playing);
   chip.setAttribute("aria-pressed", String(music.playing));
   const btn = document.getElementById("m-toggle");
@@ -238,7 +239,11 @@ function startRoom() {
   const updatePresence = () => {
     $("#room-name").textContent = `${net.room}관 ${ZONE_NAME[zone]}`;
     const chip = $("#people");
-    chip.textContent = net.state === "online" ? `지금 ${peers.size + 1}명` : net.state === "connecting" ? "연결 중" : "혼자 보는 중";
+    // 위쪽 줄이 가장 좁은 휴대폰에도 한 줄로 들어가게 짧게 ("16명"), 읽어 주기·마우스 올리면 긴 말
+    const long = net.state === "online" ? `지금 이 관에 ${peers.size + 1}명` : net.state === "connecting" ? "연결 중" : "혼자 보는 중";
+    chip.textContent = net.state === "online" ? `${peers.size + 1}명` : net.state === "connecting" ? "…" : "혼자";
+    chip.title = long;
+    chip.setAttribute("aria-label", long);
     chip.classList.toggle("quiet", net.state !== "online");
   };
 
@@ -707,7 +712,6 @@ function startRoom() {
     if (sheetKind === "timer") updateTimerSheet();
   };
   $("#timer-chip").addEventListener("click", () => openTimer());
-  $("#today").addEventListener("click", () => openRecord());
   $("#menu-chip").addEventListener("click", () => openMenu());
   $("#music-chip").addEventListener("click", async () => {
     await music.toggle();
@@ -715,7 +719,7 @@ function startRoom() {
   });
   syncMusicChip();
   window.setTimeout(() => {
-    if (!music.playing && !sheetKind) toast("위쪽 ♫ 음악을 누르면 lofi 음악이 흘러요.");
+    if (!music.playing && !sheetKind) toast("위쪽 ♫ 를 누르면 lofi 음악이 흘러요.");
   }, 3500);
 
   // 오늘 머문 시간 (화면을 보고 있을 때만)
@@ -816,12 +820,11 @@ function updateHud() {
   const chip = $("#timer-chip");
   chip.textContent = label;
   chip.classList.toggle("running", timer.running);
-  $("#today").textContent = todayText();
   syncRecordButton(minutes);
   if (sheetKind === "timer") updateTimerSheet();
 }
 
-/** 아래 독 '기록' 버튼: 휴대폰에서도 오늘 기록이 늘 보이게. 도장 전엔 "3/10분", 받은 뒤엔 "42분" + 오늘의 도장 */
+/** 위쪽 '기록' 칩 (컴퓨터·휴대폰 같음): 도장 전엔 "3/10분", 받은 뒤엔 "42분" + 오늘의 도장. 누르면 나의 열람 기록 */
 let recordStamped: boolean | null = null;
 function syncRecordButton(minutes: number) {
   const btn = document.getElementById("record-btn");

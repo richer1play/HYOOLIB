@@ -30,13 +30,12 @@
     <div id="app">
       <header id="hud" hidden>
         <div class="place">
-          <span class="logo">휴앤서관</span>
           <button type="button" class="room" id="room-name" aria-haspopup="dialog" aria-label="관 고르기">1관 열람실</button>
         </div>
         <div class="chips">
-          <span id="people" class="chip quiet" role="status">연결 중</span>
-          <button id="today" class="chip quiet" type="button" aria-haspopup="dialog">오늘 0분</button>
-          <button id="music-chip" class="chip" type="button" aria-pressed="false">♫ 음악</button>
+          <span id="people" class="chip quiet" role="status" aria-label="연결 중" title="연결 중">…</span>
+          <button id="record-btn" class="chip record-chip" type="button" aria-haspopup="dialog" aria-label="나의 열람 기록" title="나의 열람 기록"><img alt="" /><span>0/10분</span></button>
+          <button id="music-chip" class="chip" type="button" aria-pressed="false" title="음악">♫</button>
           <button id="timer-chip" class="chip" type="button" aria-haspopup="dialog">집중 25:00</button>
           <button id="menu-chip" class="chip" type="button" aria-haspopup="dialog" aria-label="메뉴: 나의 기록, 의견 보내기, 후원">≡</button>
         </div>
@@ -59,7 +58,6 @@
           <button type="button" id="wave-btn" class="dock-btn"><img alt="" /><span>인사</span></button>
           <button type="button" id="copy-btn" class="dock-btn" aria-haspopup="dialog"><img alt="" /><span>필사</span></button>
           <button type="button" id="photo-btn" class="dock-btn"><img alt="" /><span>사진</span></button>
-          <button type="button" id="record-btn" class="dock-btn" aria-haspopup="dialog" aria-label="나의 열람 기록"><img alt="" /><span>기록</span></button>
         </div>
         <button type="button" id="stand-up" class="ghost" hidden>일어나기</button>
       </footer>

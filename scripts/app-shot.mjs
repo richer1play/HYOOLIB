@@ -127,9 +127,9 @@ async function run(name, contextOptions, query = "") {
   await page.waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-4-stand.png` });
 
-  // 개발 서버에는 열람실 서버가 없으니, 연결을 포기하고 "혼자 보는 중"으로 바뀌어야 한다
+  // 개발 서버에는 열람실 서버가 없으니, 연결을 포기하고 "혼자"(혼자 보는 중)로 바뀌어야 한다
   if (!SITE) {
-    await page.waitForFunction(() => document.getElementById("people").textContent === "혼자 보는 중", null, { timeout: 12000 });
+    await page.waitForFunction(() => document.getElementById("people").textContent === "혼자", null, { timeout: 12000 });
   }
 
   const state = await page.evaluate(() => ({
@@ -264,6 +264,14 @@ async function run(name, contextOptions, query = "") {
   // 휴대폰은 위쪽 '오늘 N분' 칩이 숨으니, 독 버튼 글자에 오늘 기록이 늘 보여야 한다 ("7/10분" 또는 도장 뒤 "43분")
   const recLabel = await page.textContent("#record-btn span");
   if (!/^\d+(\/10)?분$/.test(recLabel.trim())) throw new Error(`기록 버튼에 오늘 기록이 안 보임: "${recLabel}"`);
+  // 컴퓨터·휴대폰 화면이 같아야 한다: 기록은 위쪽 줄에, 위쪽 줄은 한 줄에 다 보이고(관 이름 안 잘림) 숨긴 칩이 없다
+  const hud = await page.evaluate(() => {
+    const h = document.getElementById("hud");
+    const room = document.getElementById("room-name");
+    const hidden = [...h.querySelectorAll(".chip, .room")].filter((e) => e.getBoundingClientRect().width === 0).map((e) => e.id);
+    return { inHud: !!document.getElementById("record-btn").closest("#hud"), over: h.scrollWidth - h.clientWidth, roomCut: room.scrollWidth > room.clientWidth, hidden };
+  });
+  if (!hud.inHud || hud.over > 0 || hud.roomCut || hud.hidden.length) throw new Error(`위쪽 줄 문제: ${JSON.stringify(hud)}`);
   await page.click("#record-btn");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "나의 열람 기록");
   await page.waitForFunction(() => [...document.querySelectorAll(".stamp-mark")].every((i) => i.complete) && document.querySelectorAll(".stamp-mark").length > 0, null, { timeout: 3000 }).catch(() => {});
@@ -274,7 +282,7 @@ async function run(name, contextOptions, query = "") {
   const card = await page.evaluate(() => `${document.getElementById("ph-img").naturalWidth}x${document.getElementById("ph-img").naturalHeight}`);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10c2-card.png` });
   await page.keyboard.press("Escape");
-  const record = `독 "${recLabel.trim()}" → 도장 ${stampsShown}개 보임 → 카드 ${card}`;
+  const record = `위쪽 기록 "${recLabel.trim()}" → 도장 ${stampsShown}개 보임 → 카드 ${card}`;
   await page.click("#menu-chip");
   await page.click("#mn-fb");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "의견 보내기");

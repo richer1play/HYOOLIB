@@ -67,8 +67,12 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 
 ## 배포
 
-- **Workers Builds 사용 중 (2026-11-30 연결).** Cloudflare 가 GitHub `main` 을 보고 있다가 푸시되면 `npm run build` → `npx wrangler deploy` 로 자동 배포한다. 설정은 `wrangler.jsonc` (Worker 이름 `hyoolib`).
-- **`main` 에 푸시 = 바로 실제 서비스 반영.** 푸시 전에 `npm run check`, `npm run shot:app`, `npm run shot:multi` 가 통과해야 한다.
+- **점검을 통과해야만 배포된다 (2026-12-02).** `main` 에 푸시 → GitHub Actions(`.github/workflows/test-then-deploy.yml`)가
+  `check` · `shot` · `shot:app` · `shot:multi` 를 돌리고 → 모두 통과하면 그 커밋을 `deploy` 브랜치로 옮긴다 →
+  Cloudflare Workers Builds 는 **`deploy` 브랜치만** 배포한다 (`npm run build` → `npx wrangler deploy`, Worker 이름 `hyoolib`).
+  하나라도 실패하면 실제 서비스는 그대로다. 결과는 커밋 체크로 본다: `gh api repos/richer1play/hyoolib/commits/<커밋>/check-runs`
+  (이 작업 환경에서는 Actions API 가 막혀 있어 체크·브랜치로 확인).
+- **`deploy` 브랜치에는 직접 푸시하지 않는다** (GitHub Actions 만). 푸시 전에도 로컬에서 같은 점검을 돌려 빨리 확인한다.
 - `wrangler.jsonc` 를 바꾸면 `npm run check` 가 `worker-configuration.d.ts`(타입, git 에 안 올림)를 다시 만든다.
 - Durable Object 클래스를 추가·이름 변경할 때는 `migrations` 에 새 tag 를 덧붙인다 (기존 tag 는 고치지 않는다).
 - 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.

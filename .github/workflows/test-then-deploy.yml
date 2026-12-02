@@ -1,0 +1,75 @@
+# 점검을 통과한 코드만 실제 서비스로 (docs/OPERATIONS.md "배포 규칙")
+#
+#   main 에 푸시 → 여기서 점검(check · shot · shot:app · shot:multi)
+#     → 모두 통과하면 그 커밋을 deploy 브랜치로 옮김 → Cloudflare(Workers Builds)는 deploy 브랜치만 배포
+#     → 하나라도 실패하면 deploy 는 그대로 (실제 서비스는 바뀌지 않음)
+#
+# Cloudflare 설정: Workers & Pages → hyoolib → 설정 → 빌드 → 분기 제어 → 프로덕션 분기 = deploy
+# GitHub 공개 저장소의 Actions 는 무료. 실패하면 GitHub 이 메일로 알려 준다.
+name: 점검 후 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {} # GitHub 의 Actions 탭에서 손으로 다시 돌리기
+
+# 한 번에 하나씩 (먼저 푸시한 것부터)
+concurrency:
+  group: test-then-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 점검
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 시험용 브라우저 설치 (개발 환경과 같은 판)
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: 타입 검사 (npm run check)
+        run: npm run check
+      - name: 그림 시안 (npm run shot)
+        run: npm run shot
+      - name: 혼자 모드 앱 점검 (npm run shot:app)
+        run: npm run shot:app
+      - name: 실시간 점검 (npm run shot:multi)
+        run: npm run shot:multi
+      - name: 시험 화면 보관 (14일)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ github.sha }}
+          path: shots/
+          retention-days: 14
+
+  release:
+    name: 배포 브랜치로
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: 통과한 커밋을 deploy 로 (이미 더 새 커밋이 배포됐으면 건너뜀)
+        run: |
+          git fetch origin deploy || true
+          if git rev-parse -q --verify origin/deploy >/dev/null && git merge-base --is-ancestor HEAD origin/deploy; then
+            echo "deploy 에 이미 이 커밋(또는 더 새 것)이 있어 건너뜀"
+            exit 0
+          fi
+          git push --force origin HEAD:refs/heads/deploy
+          echo "배포 브랜치 → $(git rev-parse --short HEAD)"

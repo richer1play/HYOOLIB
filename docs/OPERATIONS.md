@@ -7,8 +7,8 @@
 
 | 무엇 | 어디 | 백업 |
 |---|---|---|
-| 코드 (화면·서버) | GitHub `richer1play/HYOOLIB` 의 `main` | GitHub 기록 전체 + 백업 브랜치 `backup/날짜-이름` |
-| 돌아가는 서비스 | Cloudflare Worker `hyoolib` (main 에 푸시하면 자동 배포) | Cloudflare 가 최근 **100개 버전**을 보관 → 대시보드에서 되돌리기 |
+| 코드 (화면·서버) | GitHub `richer1play/HYOOLIB` 의 `main` (작업), `deploy` (점검 통과해 배포된 것) | GitHub 기록 전체 + 백업 브랜치 `backup/날짜-이름` |
+| 돌아가는 서비스 | Cloudflare Worker `hyoolib` (`deploy` 브랜치가 바뀌면 자동 배포) | Cloudflare 가 최근 **100개 버전**을 보관 → 대시보드에서 되돌리기 |
 | 운영 데이터 (통계·후원 기록·의견함·광고 문의·신간 목록) | Cloudflare 안내 데스크(Durable Object) | Cloudflare 가 **30일** 동안 시점 기록 보관 → `/feedback/restore` 로 되돌리기. 오래 보관할 것은 `/feedback/backup`(JSON)·CSV 로 내려받기 |
 | 이용자 기록 (열람증·도장·읽던 곳) | 각 이용자의 브라우저 | 서버에 없음 (브라우저 데이터를 지우면 사라짐) |
 | 비밀값 (`FEEDBACK_KEY`, `LIBRARY_KEY`) | Cloudflare 대시보드 → Worker → 설정 → 변수 및 비밀 (유형 "비밀") | 저장소·대화에 적지 않는다. 잊으면 새로 만들어 바꾸면 된다 |
@@ -22,9 +22,9 @@
 3. 1~2분 뒤 사이트를 새로고침해 확인
 
 - 바로 반영된다. 데이터(통계·의견함)는 그대로다.
-- **주의:** main 에 다음 푸시가 생기면 그 코드로 다시 배포된다. 되돌린 뒤에는 Claude 에게
+- **주의:** 다음에 점검을 통과한 푸시가 생기면 그 코드로 다시 배포된다. 되돌린 뒤에는 Claude 에게
   "대시보드에서 ○○ 버전으로 롤백했어. 코드도 맞춰 줘(git revert)" 라고 부탁한다.
-- Cloudflare 에 들어갈 수 없을 때: Claude 에게 "마지막 배포를 되돌려 줘" → `git revert` 후 테스트하고 푸시(자동 배포).
+- Cloudflare 에 들어갈 수 없을 때: Claude 에게 "마지막 배포를 되돌려 줘" → `git revert` 후 main 에 푸시 → 점검 통과하면 자동 배포.
 
 ## 2. 통계·의견함 데이터가 지워지거나 이상할 때 → 시점 복구 (30일 안)
 
@@ -68,9 +68,19 @@ main 에 푸시할 수 있으면 서비스를 바꿀 수 있다. 아래 계정�
 - GitHub (코드·자동 배포), Cloudflare (서비스·비밀값), 카카오 (후원 계좌)
 - 저장소는 공개라 누구나 코드를 볼 수 있다 → 비밀값은 코드에 절대 넣지 않는다 (GitHub 비밀 검사도 켜져 있음).
 
-## 8. 배포 규칙
+## 8. 배포 규칙 (점검을 통과해야만 배포)
 
-- 테스트(`npm run check`, `shot:app`, `shot:multi`, 그림을 바꿨으면 `shot`)가 모두 통과한 뒤에만 main 에 푸시한다.
+```
+main 에 푸시 → GitHub Actions "점검 후 배포" (check · shot · shot:app · shot:multi, 약 10분)
+   ├ 모두 통과 → 그 커밋을 deploy 브랜치로 → Cloudflare 가 deploy 를 배포 (1~2분)
+   └ 하나라도 실패 → 배포 안 함 (실제 서비스 그대로), GitHub 이 실패 메일을 보냄
+```
+
+- Cloudflare 설정: Workers & Pages → `hyoolib` → 설정 → 빌드 → **분기 제어(Branch control)** →
+  프로덕션 분기 = **`deploy`**, **미리보기 빌드(Enable Preview Builds) 끄기**.
+- 점검 결과 보기: GitHub 저장소 → **Actions** 탭 → "점검 후 배포". 실패한 단계와 시험 화면(shots, 14일 보관)을 볼 수 있다.
+  시험이 우연히 실패했으면 그 실행의 **Re-run jobs** 를 누른다.
+- `deploy` 브랜치에는 사람이나 Claude 가 직접 푸시하지 않는다 (Actions 만).
 - 큰 변경 전에는 지금 코드를 백업 브랜치로 남긴다: `backup/날짜-이름` (태그는 이 작업 환경에서 푸시가 막혀 브랜치로 남긴다).
 - 배포하면 접속한 사람들의 연결이 잠깐 끊겼다가 저절로 다시 붙는다 → 사람이 많은 시간(밤 9시 함께 읽는 시간 등)은 피한다.
 - 배포 뒤 1~2분 지나 `npm run shot:live` 로 확인 (실제 사이트 점검은 통계의 발걸음에 조금 더해진다).

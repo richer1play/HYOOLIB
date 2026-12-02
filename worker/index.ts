@@ -1,7 +1,8 @@
 // 휴앤서관 Worker: 여기서 처리하는 주소만 있고, 나머지는 정적 파일(dist/).
 //   /ws            열람실 연결 (WebSocket)
 //   /api/rooms     관 목록과 오늘의 숫자
-//   /api/feedback  의견 보내기 (POST)
+//   /api/feedback  의견 보내기·광고 문의 (POST)
+//   /api/stand     신간 매대 목록 (신간·베스트·스테디, 정보나루 공공데이터. 비밀값 LIBRARY_KEY 가 있어야 채워짐)
 //   /feedback      운영자만 보는 의견 목록 (?key=비밀값, 비밀값 FEEDBACK_KEY 는 Cloudflare 대시보드에서 설정)
 // 의견이 오면 운영자 메일로 바로 보낸다 (Resend, 비밀값 RESEND_API_KEY · FEEDBACK_TO). 비밀값이 없으면 의견함에만 남는다.
 
@@ -14,6 +15,9 @@ export { Lobby } from "./lobby";
 // /api/rooms 응답을 이 Worker 안에서 잠깐 기억해 둔다 → 입장 화면을 여는 사람이 많아도 안내 데스크는 덜 깨운다
 const LOBBY_CACHE_MS = 10_000;
 let lobbyCache: { at: number; body: string } | null = null;
+// 신간 매대 목록은 하루 한 번 바뀌니 더 오래 기억
+const STAND_CACHE_MS = 10 * 60_000;
+let standCache: { at: number; body: string; ttl: number } | null = null;
 
 /** 같은 주소(host)에서 연 페이지인지 */
 function sameOrigin(request: Request, url: URL): boolean {
@@ -51,7 +55,7 @@ interface MailEnv {
 }
 
 /** 의견을 운영자 메일로. 실패해도 의견은 이미 의견함에 저장돼 있다 */
-async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text: string }, host: string) {
+async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text: string; contact?: string }, host: string) {
   if (!env.RESEND_API_KEY || !env.FEEDBACK_TO) return;
   const when = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
   const head = fb.text.replace(/\s+/g, " ").slice(0, 40);
@@ -63,7 +67,7 @@ async function mailFeedback(env: Env & MailEnv, fb: { kind: string | null; text:
         from: "휴앤서관 의견함 <onboarding@resend.dev>",
         to: [env.FEEDBACK_TO],
         subject: `[휴앤서관 의견] ${fb.kind ?? "의견"} · ${head}`,
-        text: `${when} (한국 시각)\n종류: ${fb.kind ?? "-"}\n\n${fb.text}\n\n— 휴앤서관 의견함 · 모아 보기: https://${host}/feedback?key=…`,
+        text: `${when} (한국 시각)\n종류: ${fb.kind ?? "-"}${fb.contact ? `\n연락처: ${fb.contact}` : ""}\n\n${fb.text}\n\n— 휴앤서관 의견함 · 모아 보기: https://${host}/feedback?key=…`,
       }),
     });
   } catch {
@@ -129,12 +133,13 @@ function feedbackPage(items: Feedback[], shortKey: boolean): string {
   const rows = items
     .map((f) => {
       const when = new Date(f.at + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
-      return `<li><p class="m">${when}${f.kind ? ` · <b>${esc(f.kind)}</b>` : ""}</p><p>${esc(f.text).replace(/\n/g, "<br>")}</p></li>`;
+      const contact = f.contact ? `<p class="m">연락처: <b>${esc(f.contact)}</b></p>` : "";
+      return `<li><p class="m">${when}${f.kind ? ` · <b>${esc(f.kind)}</b>` : ""}</p>${contact}<p>${esc(f.text).replace(/\n/g, "<br>")}</p></li>`;
     })
     .join("");
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
-<h1>휴앤서관 의견함 (${items.length})</h1>${
+<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요.</p><br>${
     shortKey ? `<p class="e">비밀값이 짧아요. Cloudflare 에서 16자 이상으로 바꾸는 걸 권해요.</p><br>` : ""
   }<ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
 }
@@ -148,6 +153,16 @@ export default {
         lobbyCache = { at: Date.now(), body: JSON.stringify(await env.LOBBY.getByName("lobby").snapshot()) };
       }
       return new Response(lobbyCache.body, {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...BASE_SEC },
+      });
+    }
+    if (url.pathname === "/api/stand") {
+      if (!standCache || Date.now() - standCache.at > standCache.ttl) {
+        const stand = await env.LOBBY.getByName("lobby").getStand();
+        // 아직 없으면(처음 받는 중) 금방 다시 물어본다
+        standCache = { at: Date.now(), body: JSON.stringify({ stand }), ttl: stand ? STAND_CACHE_MS : 5_000 };
+      }
+      return new Response(standCache.body, {
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...BASE_SEC },
       });
     }
@@ -173,8 +188,15 @@ export default {
       if (!secret) return page("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", 404);
       const who = await whoHash(request);
       const f = fails.get(who);
-      if (f && f.until > Date.now()) return page(loginPage("여러 번 틀려서 잠시 막아 두었어요. 10분 뒤 다시 해 주세요."), 429);
       const token = await sessionToken(secret);
+      // 이미 들어온 사람(쿠키)은 그대로 목록을 본다. 잠금은 비밀값을 넣어 보는 쪽에만 (같은 곳의 다른 사람이 틀려도 운영자는 안 막힘)
+      const cookie = readCookie(request, FB_COOKIE);
+      const session = !!cookie && (await sameSecret(cookie, token));
+      if (session && request.method === "GET" && !url.searchParams.has("key")) {
+        const items = await env.LOBBY.getByName("lobby").listFeedback(300);
+        return page(feedbackPage(items, secret.length < 16));
+      }
+      if (f && f.until > Date.now()) return page(loginPage("여러 번 틀려서 잠시 막아 두었어요. 10분 뒤 다시 해 주세요."), 429);
       // 비밀값을 양식(POST)이나 주소(?key=)로 받으면 → 맞으면 쿠키를 주고 주소에서 비밀값을 지운다
       let given = url.searchParams.get("key");
       if (request.method === "POST") {
@@ -198,10 +220,7 @@ export default {
         if (fails.size > 5000) fails.clear();
         return page(loginPage("비밀값이 맞지 않아요."), 403);
       }
-      const cookie = readCookie(request, FB_COOKIE);
-      if (!cookie || !(await sameSecret(cookie, token))) return page(loginPage());
-      const items = await env.LOBBY.getByName("lobby").listFeedback(300);
-      return page(feedbackPage(items, secret.length < 16));
+      return page(loginPage());
     }
     if (url.pathname !== "/ws") return env.ASSETS.fetch(request);
 

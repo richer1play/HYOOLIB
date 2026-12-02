@@ -17,7 +17,18 @@ try {
 }
 const { chromium, devices } = pw;
 
-const SITE = process.env.SITE_URL; // 주어지면 개발 서버 대신 그 주소를 점검
+const SITE = process.env.SITE_URL;
+// 개발 서버용 시험 목록 (실제 책이 아님)
+const SAMPLE_STAND = {
+  stand: {
+    at: Date.now(),
+    lists: ["new", "best", "steady"].map((tab, t) => ({
+      tab,
+      note: `시험용 ${tab} 목록`,
+      books: Array.from({ length: 10 }, (_, i) => ({ title: `시험 책 ${t + 1}-${i + 1}`, author: "시험 지은이", publisher: "시험 출판사", year: "2026" })),
+    })),
+  },
+}; // 주어지면 개발 서버 대신 그 주소를 점검
 const PREFIX = SITE ? "live" : "app";
 const server = SITE ? null : await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
 await server?.listen();
@@ -121,11 +132,41 @@ async function run(name, contextOptions, query = "") {
   await page.screenshot({ path: `shots/${PREFIX}-${name}-3-timer.png` });
   await page.keyboard.press("Escape");
 
-  // 5) 일어나서 신간 진열대 누르기
+  // 5) 일어나서 신간 매대 누르기 → 신간·베스트·스테디 (개발 서버엔 /api/stand 가 없으니 시험용 목록을 끼워 넣음)
+  if (!SITE) await page.route("**/api/stand", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(SAMPLE_STAND) }));
   await page.click("#stand-up");
   await tapWorld(36, 150);
-  await page.waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "신간 매대", null, { timeout: 10000 });
+  await page.waitForFunction(() => !document.getElementById("sheet-body").textContent.includes("불러오는 중"), null, { timeout: 10000 });
+  const standInfo = await page.evaluate(() => {
+    const b = document.getElementById("sheet-body");
+    const ad = b.querySelector(".ad");
+    return {
+      tabs: [...b.querySelectorAll(".seg button")].map((x) => x.textContent).join("·"),
+      rows: b.querySelectorAll(".stand-list li").length,
+      source: b.querySelector(".stand-source")?.textContent ?? "",
+      fallback: b.textContent.includes("받아 오지 못했어요"),
+      ad: ad ? { first: ad.firstElementChild.firstElementChild.textContent, rel: ad.querySelector("a")?.rel, href: ad.querySelector("a")?.href } : null,
+      invite: !!b.querySelector(".ad-invite button"),
+      images: b.querySelectorAll("img").length,
+    };
+  });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-4-stand.png` });
+  if (standInfo.tabs !== "신간·베스트·스테디") problems.push(`[${name}] 신간 매대 탭: ${standInfo.tabs}`);
+  if (!standInfo.invite) problems.push(`[${name}] 신간 매대에 광고 문의가 없음`);
+  if (!standInfo.fallback) {
+    if (!standInfo.rows || !standInfo.source.includes("도서관 정보나루")) problems.push(`[${name}] 신간 매대 목록·출처: ${JSON.stringify(standInfo)}`);
+    if (standInfo.images) problems.push(`[${name}] 신간 매대에 그림(표지)이 들어감`);
+    for (const t of ["베스트", "스테디"]) {
+      await page.click(`#sheet-body .seg button:has-text("${t}")`);
+      const n = await page.locator("#sheet-body .stand-list li").count();
+      if (!n) problems.push(`[${name}] ${t} 목록이 비었음`);
+    }
+    await page.screenshot({ path: `shots/${PREFIX}-${name}-4b-steady.png` });
+  }
+  if (query.includes("ads=sample") && (standInfo.ad?.first !== "광고" || !standInfo.ad.rel.includes("sponsored"))) {
+    problems.push(`[${name}] 광고 표시·rel: ${JSON.stringify(standInfo.ad)}`);
+  }
 
   // 개발 서버에는 열람실 서버가 없으니, 연결을 포기하고 "혼자"(혼자 보는 중)로 바뀌어야 한다
   if (!SITE) {
@@ -259,6 +300,45 @@ async function run(name, contextOptions, query = "") {
   const lounge = await page.textContent("#room-name");
   await page.click("#stand-up");
 
+  // 10-2-1) 라운지 바 → 차 한 잔 (광고가 있으면 '이달의 차')
+  await walkToSee(615, 70);
+  await tapWorld(615, 60);
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "라운지 바", null, { timeout: 10000 });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b2-bar.png` });
+  const barAd = await page.evaluate(() => document.querySelector("#sheet-body .ad .ad-tag")?.textContent ?? null);
+  await page.click("#bar-tea");
+  await page.waitForFunction(() => /한 잔을 받았어요/.test(document.getElementById("toast").textContent), null, { timeout: 3000 });
+  const bar = `${barAd ? "광고 칸 + " : ""}${await page.textContent("#toast")}`;
+  if (query.includes("ads=sample") && !bar.startsWith("광고 칸 + 광고 ·")) problems.push(`[${name}] 바 광고 표시: ${bar}`);
+
+  // 10-2-2) 독서 소품 진열대 → 광고 문의 (빈칸 검사 → 보내기) → 개인정보 처리방침
+  await walkToSee(368, 150);
+  await tapWorld(368, 150);
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "독서 소품 진열대", null, { timeout: 10000 });
+  const goods = await page.evaluate(() => `광고 ${document.querySelectorAll("#sheet-body .ad").length}칸`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b3-goods.png` });
+  await page.click("#sheet-body .ad-invite button");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "광고 문의");
+  const askSlot = await page.textContent('#sheet [data-slot][aria-pressed="true"]');
+  if (askSlot !== "독서 소품") problems.push(`[${name}] 광고 문의 자리: ${askSlot}`);
+  await page.click("#ai-send");
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("업체·브랜드 이름"), null, { timeout: 3000 });
+  await page.fill("#ai-brand", "시험 공방");
+  await page.fill("#ai-contact", "test@example.com");
+  await page.fill("#ai-text", "책갈피를 한 달 소개하고 싶어요.");
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b4-adask.png` });
+  let adask = "실제 사이트: 보내기는 건너뜀";
+  if (!SITE) {
+    await page.click("#ai-send");
+    await page.waitForFunction(() => /보낼 수 없어요|받았어요/.test(document.getElementById("toast").textContent), null, { timeout: 8000 });
+    adask = await page.textContent("#toast");
+  }
+  await page.click("#ai-privacy");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "개인정보 처리방침");
+  const privacy = await page.evaluate(() => document.querySelectorAll("#sheet-body .policy li").length);
+  if (privacy < 5) problems.push(`[${name}] 개인정보 처리방침 항목 ${privacy}개`);
+  await page.keyboard.press("Escape");
+
   // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")
   // 아래 독의 '기록' 버튼 → 도장판 → 기록 카드 이미지
   // 휴대폰은 위쪽 '오늘 N분' 칩이 숨으니, 독 버튼 글자에 오늘 기록이 늘 보여야 한다 ("7/10분" 또는 도장 뒤 "43분")
@@ -317,12 +397,16 @@ async function run(name, contextOptions, query = "") {
     together += ` → ${await page.textContent("#reader-title")}`;
     await page.click("#reader-close");
   }
-  Object.assign(reading, { copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together });
+  Object.assign(reading, {
+    copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together,
+    stand: standInfo.fallback ? "대출 순위 없음 → 서가 추천" : `${standInfo.rows}권 · 광고 ${standInfo.ad ? 1 : 0}`,
+    bar, goods, adask,
+  });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();
 }
 
-await run("desktop", { viewport: { width: 1280, height: 860 } }, "?together=1");
+await run("desktop", { viewport: { width: 1280, height: 860 } }, "?together=1&ads=sample");
 await run("phone", { ...devices["iPhone 13"] });
 
 await browser.close();

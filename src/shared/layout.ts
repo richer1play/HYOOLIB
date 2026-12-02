@@ -54,6 +54,7 @@ export const LOUNGE = {
   ],
   lamp: { x: 418, y: 98 }, // 스탠드 조명
   plant: { x: 620, y: 150 },
+  goods: { x: 350, y: 146 }, // 독서 소품 진열대 (문 들어와 왼쪽 아래, 광고 자리)
 };
 
 export const SEATS: Seat[] = [

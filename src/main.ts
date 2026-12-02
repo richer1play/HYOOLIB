@@ -19,7 +19,13 @@ import { Reader } from "./ui/reader";
 import { LofiPlayer } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
 import { encode as qrEncode } from "uqr";
-import { BOOK_STATUSES, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, STATUSES, type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId } from "./shared/protocol";
+import {
+  AD_INQUIRY, BOOK_STATUSES, CONTACT_MAX, FEEDBACK_KEEP_DAYS, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, STATUSES,
+  type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId,
+} from "./shared/protocol";
+import { AD_SLOTS, type AdSlot } from "./ads";
+import { STAND_TABS, type StandData, type StandTab } from "./shared/stand";
+import { adCard, adInvite, adsFor, loadStand, standList, standSource } from "./ui/market";
 import { randomNickname } from "./state/names";
 import {
   loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, readingRecord, dayKey, STAMP_SECONDS, type Profile,
@@ -116,6 +122,7 @@ void fetchLobby().then((s) => {
 $("#together-hours").textContent = `함께 읽는 시간: 매일 ${togetherHoursText()}`;
 $("#entry-donate").addEventListener("click", () => openDonate());
 $("#entry-feedback").addEventListener("click", () => openFeedback());
+$("#entry-ad").addEventListener("click", () => openAdInquiry());
 
 $("#enter").addEventListener("click", () => {
   unlockAudio();
@@ -559,9 +566,9 @@ function startRoom() {
     }
   });
 
-  onTea = () => {
+  onTea = (msg) => {
     me.showEmote("tea", 3000);
-    toast("따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
+    toast(msg, 3600);
   };
 
   // ── 인사 (모두에게 손 흔들기) ──
@@ -891,8 +898,8 @@ addEventListener("keydown", (e) => {
 /** 만든 그림을 보여 주고 저장·공유 (startRoom 에서 채움) */
 let showImageSheet: (kind: string, title: string, blob: Blob, fileName: string, alt: string, note: string) => void = () => {};
 
-/** 라운지 바: 차 한 잔 (scene 쪽 손잡이는 startRoom 에서 채움) */
-let onTea: () => void = () => {};
+/** 라운지 바: 차 한 잔 (내 캐릭터 손잡이는 startRoom 에서 채움) */
+let onTea: (msg: string) => void = () => {};
 
 function openSpot(spot: Spot, scene: Scene) {
   switch (spot) {
@@ -919,7 +926,10 @@ function openSpot(spot: Spot, scene: Scene) {
       toast("장작이 타닥타닥 타고 있어요. 불 앞에 앉아 쉬어 가세요.");
       break;
     case "bar":
-      onTea();
+      openBar();
+      break;
+    case "goods":
+      openGoods();
       break;
     case "door":
       break; // 문을 지나면 화면이 바뀐다 (zone 바뀔 때)
@@ -931,7 +941,7 @@ function openSpot(spot: Spot, scene: Scene) {
 function openDonate() {
   openSheet("donate", "휴앤서관 후원", "");
   const body = $("#sheet-body");
-  body.append(el("p", "", "휴앤서관은 광고도 가입도 없이 한 사람이 만들고 운영해요."));
+  body.append(el("p", "", "휴앤서관은 가입 없이 누구나 쓰는 곳이에요. 한 사람이 만들고, 조용한 광고 몇 자리와 후원으로 꾸려 가요."));
   body.append(el("p", "", "여기서 보낸 시간이 좋았다면 커피 한 잔 값으로 응원해 주세요. 후원금은 서버비와 서가에 새 작품을 들이는 데 써요."));
   if (DONATE_URL) {
     const mobile = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -955,6 +965,136 @@ function openDonate() {
     body.append(el("p", "soon", "후원 창구는 곧 열려요."));
   }
   body.append(el("p", "soon", "후원하지 않아도 모든 기능을 똑같이 쓸 수 있어요."));
+}
+
+// ── 라운지 바 · 독서 소품 진열대 · 광고 문의 (광고 자리는 src/ads.ts) ──
+
+/** 라운지 바: 차 한 잔. 광고가 있으면 그 브랜드의 차가 '이달의 차' (광고 표시) */
+function openBar() {
+  const ad = adsFor("bar")[0];
+  openSheet("bar", "라운지 바", "");
+  const body = $("#sheet-body");
+  const tea = ad ? ad.name : "따뜻한 보리차";
+  if (ad) {
+    body.append(el("p", "soon", "이달의 차"), adCard(ad));
+  } else {
+    body.append(el("p", "", `오늘의 차는 ${tea}예요.`));
+  }
+  const give = el("button", "primary", `${tea} 한 잔 받기`);
+  give.type = "button";
+  give.id = "bar-tea";
+  give.addEventListener("click", () => {
+    closeSheet();
+    onTea(ad ? `광고 · ${ad.brand}의 ${tea} 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.` : "따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
+  });
+  body.append(give);
+  body.append(adInvite(ad ? "이 자리에 광고하고 싶다면" : "차·커피 브랜드라면 이 바의 '이달의 차'로 소개할 수 있어요.", () => openAdInquiry("bar")));
+  give.focus();
+}
+
+/** 독서 소품 진열대: 책갈피·키링·북커버 같은 소품 광고 */
+function openGoods() {
+  const ads = adsFor("goods");
+  openSheet("goods", "독서 소품 진열대", "");
+  const body = $("#sheet-body");
+  body.append(el("p", "soon", "책갈피·키링·북커버처럼 책 곁에 두는 소품을 소개하는 진열대예요."));
+  if (ads.length) ads.forEach((a) => body.append(adCard(a)));
+  else body.append(el("p", "", "지금은 진열대가 비어 있어요."));
+  body.append(adInvite("소품을 만드는 곳이라면 이 진열대에 소개할 수 있어요.", () => openAdInquiry("goods")));
+}
+
+/** 의견함으로 보내기 (의견 보내기·광고 문의 같이 씀) → "ok" | "slow" | "full" | "net" | ... */
+async function postFeedback(payload: { kind: string | null; text: string; contact?: string }): Promise<string> {
+  try {
+    const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    const j = r.headers.get("content-type")?.includes("json") ? ((await r.json()) as { ok: boolean; reason: string }) : null;
+    return j ? (j.ok ? "ok" : j.reason) : "net";
+  } catch {
+    return "net";
+  }
+}
+
+const sendFailText = (reason: string) =>
+  reason === "slow"
+    ? "조금 전에 보내 주셨어요. 30초 뒤에 다시 보내 주세요."
+    : reason === "full"
+      ? "오늘은 의견함이 가득 찼어요. 내일 다시 보내 주세요."
+      : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.";
+
+/** 광고 문의: 자리 고르기 + 업체 이름·연락처·내용 → 운영자 의견함 (180일 뒤 지움) */
+function openAdInquiry(slot: AdSlot = "stand") {
+  const slots = Object.keys(AD_SLOTS) as AdSlot[];
+  openSheet(
+    "adask",
+    "광고 문의",
+    `<p>휴앤서관의 광고는 조용해요. 글자로만, 맨 앞에 ‘광고’ 표시를 하고, 그 자리를 누른 사람에게만 보여요. 그림·소리·움직이는 광고는 받지 않아요.</p>
+     <div class="seg" role="group" aria-label="광고 자리">${slots
+       .map((k) => `<button type="button" data-slot="${k}" aria-pressed="false">${AD_SLOTS[k].name}</button>`)
+       .join("")}</div>
+     <p class="soon" id="ai-where"></p>
+     <input class="book-input" id="ai-brand" maxlength="40" placeholder="업체·브랜드 이름" aria-label="업체·브랜드 이름" />
+     <input class="book-input" id="ai-contact" maxlength="${CONTACT_MAX}" placeholder="답장받을 연락처 (이메일 또는 전화)" aria-label="답장받을 연락처" autocomplete="email" />
+     <textarea class="fb-text" id="ai-text" maxlength="400" placeholder="소개하고 싶은 책·상품과 원하는 기간을 적어 주세요" aria-label="문의 내용"></textarea>
+     <p class="soon">적어 주신 이름·연락처·내용은 광고 상담 답장에만 쓰고, 받은 날부터 ${FEEDBACK_KEEP_DAYS}일이 지나면 지워요. <button type="button" class="link inline" id="ai-privacy">개인정보 처리방침</button></p>
+     <div class="row"><button type="button" class="primary" id="ai-send">문의 보내기</button></div>`,
+  );
+  const segs = document.querySelectorAll<HTMLButtonElement>("#sheet [data-slot]");
+  const pick = (k: AdSlot) => {
+    slot = k;
+    segs.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.slot === k)));
+    $("#ai-where").textContent = `${AD_SLOTS[k].where}. 어울리는 광고: ${AD_SLOTS[k].what}.`;
+  };
+  segs.forEach((b) => b.addEventListener("click", () => pick(b.dataset.slot as AdSlot)));
+  pick(slot);
+  $("#ai-privacy").addEventListener("click", () => openPrivacy());
+  const brand = $<HTMLInputElement>("#ai-brand");
+  const contact = $<HTMLInputElement>("#ai-contact");
+  const text = $<HTMLTextAreaElement>("#ai-text");
+  brand.focus();
+  const send = $<HTMLButtonElement>("#ai-send");
+  send.addEventListener("click", async () => {
+    const missing = !brand.value.trim() ? brand : contact.value.trim().length < 3 ? contact : !text.value.trim() ? text : null;
+    if (missing) {
+      toast(missing === brand ? "업체·브랜드 이름을 적어 주세요." : missing === contact ? "답장받을 연락처를 적어 주세요." : "문의 내용을 적어 주세요.");
+      missing.focus();
+      return;
+    }
+    send.disabled = true;
+    send.textContent = "보내는 중…";
+    const reason = await postFeedback({
+      kind: AD_INQUIRY,
+      text: `[${AD_SLOTS[slot].name}] ${brand.value.trim()}\n\n${text.value.trim()}`,
+      contact: contact.value.trim(),
+    });
+    if (reason === "ok") {
+      closeSheet();
+      toast("광고 문의를 받았어요. 적어 주신 연락처로 답장할게요.", 3600);
+      return;
+    }
+    send.disabled = false;
+    send.textContent = "문의 보내기";
+    toast(sendFailText(reason));
+  });
+}
+
+/** 개인정보 처리방침 (가입이 없어서 짧다) */
+function openPrivacy() {
+  openSheet(
+    "privacy",
+    "개인정보 처리방침",
+    `<ul class="policy">
+       <li>휴앤서관은 가입이 없어요. 별명·꾸미기·열람 기록·타이머 설정은 이 기기 브라우저에만 저장되고 운영자에게 오지 않아요.</li>
+       <li>열람실에서는 정해진 목록의 별명, 꾸미기 번호, 자리, 상태만 주고받고, 나가면 남지 않아요.</li>
+       <li>한곳에서 너무 많이 들어오는 것을 막으려고 접속 주소를 알아볼 수 없게 바꾼 값을 잠깐 써요. 저장하지 않아요.</li>
+       <li>의견 보내기: 적은 글만 받아요 (이름·연락처를 묻지 않아요).</li>
+       <li>광고 문의: 업체·브랜드 이름, 답장받을 연락처, 문의 내용을 받아 광고 상담 답장에만 써요.</li>
+       <li>보관 기간: 의견과 광고 문의는 받은 날부터 ${FEEDBACK_KEEP_DAYS}일이 지나면 저절로 지워져요.</li>
+       <li>다른 곳에 주지 않아요. 저장에는 Cloudflare, Inc.(미국)의 서버를 써요.</li>
+       <li>광고를 누르면 광고주 사이트로 가요. 그곳의 개인정보 처리는 그 업체의 방침을 따라요.</li>
+       <li>보낸 문의를 지우고 싶거나 궁금한 점은 의견 보내기로 알려 주세요.</li>
+     </ul>
+     <p class="soon">2026년 12월 2일부터 적용</p>`,
+  );
 }
 
 function qrCanvas(text: string, cell = 5): HTMLCanvasElement {
@@ -981,7 +1121,9 @@ function openMenu() {
        <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
        <button type="button" id="mn-fb">의견 보내기 <span class="meta">운영자에게</span></button>
        <button type="button" id="mn-donate">휴앤서관 후원 <span class="meta">카카오페이</span></button>
+       <button type="button" id="mn-ad">광고 문의 <span class="meta">출판사·소품·차 브랜드</span></button>
        <button type="button" id="mn-awake" aria-pressed="${awake.on}">화면 켜 두기 <span class="meta"></span></button>
+       <button type="button" id="mn-privacy">개인정보 처리방침 <span class="meta">가입 없음</span></button>
      </div>`,
   );
   const syncAwake = () => {
@@ -998,6 +1140,8 @@ function openMenu() {
   $("#mn-rec").addEventListener("click", () => openRecord());
   $("#mn-fb").addEventListener("click", () => openFeedback());
   $("#mn-donate").addEventListener("click", () => openDonate());
+  $("#mn-ad").addEventListener("click", () => openAdInquiry());
+  $("#mn-privacy").addEventListener("click", () => openPrivacy());
   $("#mn-rec").focus();
 }
 
@@ -1086,7 +1230,7 @@ function openFeedback() {
      <textarea class="fb-text" id="fb-text" maxlength="${FEEDBACK_MAX}" placeholder="여기에 적어 주세요" aria-label="의견"></textarea>
      <p class="fb-count" id="fb-count">0 / ${FEEDBACK_MAX}</p>
      <div class="row"><button type="button" class="primary" id="fb-send">보내기</button></div>
-     <p class="soon">답장이 필요하면 연락처를 함께 적어 주세요.</p>`,
+     <p class="soon">이름 없이 받아요. 연락처는 적지 말아 주세요 (광고 문의는 메뉴의 ‘광고 문의’로).</p>`,
   );
   let kind: string | null = null;
   const kinds = document.querySelectorAll<HTMLButtonElement>("#sheet [data-kind]");
@@ -1108,18 +1252,7 @@ function openFeedback() {
     }
     send.disabled = true;
     send.textContent = "보내는 중…";
-    let reason = "net";
-    try {
-      const r = await fetch("/api/feedback", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, text: text.value }),
-      });
-      const j = r.headers.get("content-type")?.includes("json") ? ((await r.json()) as { ok: boolean; reason: string }) : null;
-      reason = j ? (j.ok ? "ok" : j.reason) : "net";
-    } catch {
-      reason = "net";
-    }
+    const reason = await postFeedback({ kind, text: text.value });
     if (reason === "ok") {
       closeSheet();
       toast("고마워요. 잘 읽어 볼게요.");
@@ -1127,13 +1260,7 @@ function openFeedback() {
     }
     send.disabled = false;
     send.textContent = "보내기";
-    toast(
-      reason === "slow"
-        ? "조금 전에 보내 주셨어요. 30초 뒤에 다시 보내 주세요."
-        : reason === "full"
-          ? "오늘은 의견함이 가득 찼어요. 내일 다시 보내 주세요."
-          : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.",
-    );
+    toast(sendFailText(reason));
   });
 }
 
@@ -1191,13 +1318,47 @@ function openShelf(ownBookOption = false) {
   ($("#sheet-body").querySelector(".shelf-list button") as HTMLElement | null)?.focus();
 }
 
+/** 신간 매대: 광고(있으면) → 신간·베스트·스테디 (도서관 대출 순위, 제목·저자·출판사·연도만) → 광고 문의 */
+let standTab: StandTab = "new";
 function openStand() {
-  openSheet("stand", "이달의 신간", "");
+  openSheet("stand", "신간 매대", "");
   const body = $("#sheet-body");
-  body.append(el("p", "", "출판사의 새 책을 소개하는 자리예요. 소개되는 책에는 ‘광고’ 표시가 붙어요."));
-  body.append(el("p", "soon", "지금은 준비 중이라, 서가에서 고른 이달의 추천을 놓아 두었어요."));
-  body.append(...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks()));
-  ($("#sheet-body").querySelector(".shelf-list button") as HTMLElement | null)?.focus();
+  const ads = adsFor("stand");
+  ads.forEach((a) => body.append(adCard(a)));
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "목록 고르기");
+  const panel = el("div", "stand-wrap");
+  let data: StandData | null | undefined; // undefined = 받는 중
+  const sync = () => {
+    seg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === standTab)));
+    if (data === undefined) panel.replaceChildren(el("p", "soon", "목록을 불러오는 중…"));
+    else if (data === null)
+      panel.replaceChildren(
+        el("p", "soon", "전국 공공도서관 대출 순위를 아직 받아 오지 못했어요. 그동안 서가의 추천을 놓아 둘게요."),
+        ...bookGroup(`${new Date().getMonth() + 1}월의 추천`, monthlyPicks()),
+      );
+    else panel.replaceChildren(standList(data, standTab), standSource(data));
+  };
+  for (const t of STAND_TABS) {
+    const b = el("button", "", t.label);
+    b.type = "button";
+    b.dataset.tab = t.id;
+    b.addEventListener("click", () => {
+      standTab = t.id;
+      sync();
+    });
+    seg.append(b);
+  }
+  body.append(seg, panel);
+  body.append(adInvite(ads.length ? "이 매대에 새 책을 알리고 싶다면" : "출판사라면 새 책을 이 매대 맨 위에 ‘광고’ 표시와 함께 소개할 수 있어요.", () => openAdInquiry("stand")));
+  sync();
+  (seg.querySelector('[aria-pressed="true"]') as HTMLElement | null)?.focus();
+  void loadStand().then((d) => {
+    if (sheetKind !== "stand" || !panel.isConnected) return;
+    data = d;
+    sync();
+  });
 }
 
 function askBookTitle() {

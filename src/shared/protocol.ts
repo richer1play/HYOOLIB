@@ -65,16 +65,34 @@ export const MAX_MSG_LENGTH = 512;
 
 // ── 의견 보내기 (POST /api/feedback) ─ 운영자에게만 전해지고 다른 사람에게는 보내지 않는다 ──
 export const FEEDBACK_KINDS = ["좋아요", "불편해요", "바라요"] as const;
-export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+/** 광고 문의도 같은 의견함으로 온다 (이때만 연락처를 받는다) */
+export const AD_INQUIRY = "광고 문의";
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number] | typeof AD_INQUIRY;
 export const FEEDBACK_MAX = 500;
+export const CONTACT_MAX = 80;
+/** 의견함에 남겨 두는 기간 (연락처가 담긴 광고 문의 포함, 지나면 지움) */
+export const FEEDBACK_KEEP_DAYS = 180;
 
-export function parseFeedback(v: unknown): { kind: FeedbackKind | null; text: string } | null {
+export interface FeedbackIn {
+  kind: FeedbackKind | null;
+  text: string;
+  contact?: string;
+}
+
+export function parseFeedback(v: unknown): FeedbackIn | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (typeof o.text !== "string") return null;
   const text = o.text.replace(/\r\n?/g, "\n").trim();
   if (!text || text.length > FEEDBACK_MAX) return null;
-  const kind = FEEDBACK_KINDS.includes(o.kind as FeedbackKind) ? (o.kind as FeedbackKind) : null;
+  if (o.kind === AD_INQUIRY) {
+    // 답장할 곳이 없으면 상담을 할 수 없다
+    if (typeof o.contact !== "string") return null;
+    const contact = o.contact.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    if (contact.length < 3 || contact.length > CONTACT_MAX) return null;
+    return { kind: AD_INQUIRY, text, contact };
+  }
+  const kind = (FEEDBACK_KINDS as readonly string[]).includes(o.kind as string) ? (o.kind as FeedbackKind) : null;
   return { kind, text };
 }
 

@@ -1,0 +1,65 @@
+// 휴앤서관 광고 자리. 계약한 광고를 ADS 에 한 줄씩 넣고 main 에 푸시하면 기간 동안 저절로 보이고, 끝나면 사라진다.
+//
+// 규칙 (docs/PLAN.md "광고"):
+//  - 모든 광고는 맨 앞에 '광고' 라고 표시한다 (표시·광고법, 추천·보증 심사지침).
+//  - 조용하게: 글자만. 그림·움직임·소리·팝업 없음. 그 자리를 누른 사람에게만 보인다.
+//  - 글(이름·문구)은 광고주가 준 그대로, 계약서(또는 메일)에 "휴앤서관에 게시해도 된다" 는 허락을 받아 둔다.
+//    책 광고라도 표지 그림·본문은 싣지 않는다 (출판사가 허락해도 글자만: 휴앤서관 그림 규칙).
+//  - 주소는 https 만. 광고주 사이트는 새 창으로 열린다 (rel="sponsored").
+
+export type AdSlot = "stand" | "bar" | "goods";
+
+export interface AdSlotInfo {
+  name: string; // 광고 문의에서 고르는 이름
+  where: string; // 어디에 보이는지
+  what: string; // 어떤 광고가 어울리는지
+  max: number; // 한꺼번에 보이는 수
+}
+
+export const AD_SLOTS: Record<AdSlot, AdSlotInfo> = {
+  stand: { name: "신간 매대", where: "열람실 신간 매대를 누르면 목록 맨 위에", what: "출판사의 새 책", max: 2 },
+  bar: { name: "라운지 바", where: "라운지 바의 '이달의 차' 로, 차를 받을 때 이름이 나와요", what: "차·커피·디저트 브랜드", max: 1 },
+  goods: { name: "독서 소품", where: "라운지 소품 진열대를 누르면", what: "책갈피·키링·북커버·독서대 같은 소품", max: 4 },
+};
+
+export interface Ad {
+  slot: AdSlot;
+  brand: string; // 광고주 (출판사·업체 이름)
+  name: string; // 책 제목 / 상품 이름 / 차 이름
+  by?: string; // 책이면 저자
+  line?: string; // 광고주가 준 한 줄 문구 (40자 안쪽)
+  url: string; // https:// 로 시작하는 광고주 페이지
+  from: string; // 시작일 "2026-12-01" (한국 날짜, 이날 0시부터)
+  to: string; // 끝나는 날 "2026-12-31" (이날 자정까지)
+}
+
+/** 계약한 광고 (지금은 없음) */
+export const ADS: Ad[] = [];
+
+/** 화면 점검용 예시 (주소 뒤 ?ads=sample 일 때만. 실제 광고가 아님을 이름에 적어 둠) */
+const SAMPLE_ADS: Ad[] = [
+  { slot: "stand", brand: "예시 출판사", name: "예시 신간 제목", by: "예시 지은이", line: "광고 자리 점검용 예시예요.", url: "https://example.com/", from: "2000-01-01", to: "2999-12-31" },
+  { slot: "bar", brand: "예시 찻집", name: "예시 보리차", line: "광고 자리 점검용 예시예요.", url: "https://example.com/", from: "2000-01-01", to: "2999-12-31" },
+  { slot: "goods", brand: "예시 공방", name: "예시 책갈피", line: "광고 자리 점검용 예시예요.", url: "https://example.com/", from: "2000-01-01", to: "2999-12-31" },
+  { slot: "goods", brand: "예시 소품점", name: "예시 키링", url: "https://example.com/", from: "2000-01-01", to: "2999-12-31" },
+];
+
+const kstDate = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** https 주소만 (그 밖이면 null) */
+export function safeAdUrl(u: string): string | null {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 지금 보여 줄 광고 (기간 안, 자리별 최대 수까지) */
+export function activeAds(slot: AdSlot, now = new Date(), sample = false): Ad[] {
+  const today = kstDate(now);
+  return (sample ? SAMPLE_ADS : ADS)
+    .filter((a) => a.slot === slot && a.from <= today && today <= a.to && safeAdUrl(a.url))
+    .slice(0, AD_SLOTS[slot].max);
+}

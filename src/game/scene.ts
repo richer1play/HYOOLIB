@@ -10,7 +10,7 @@ import {
   treeHD, treeLightsHD, catHD, donationBoxHD, garlandLightsHD, lightMaps, LAMPS,
 } from "../art/hd/room";
 import {
-  armchairBackHD, armchairFrontHD, sofaHD, coffeeTableHD, barHD, stoolHD, floorLampHD, fireHD, loungeBulbsHD,
+  armchairBackHD, armchairFrontHD, sofaHD, coffeeTableHD, barHD, stoolHD, floorLampHD, fireHD, loungeBulbsHD, goodsHD,
 } from "../art/hd/lounge";
 import { Painter } from "../art/pixel";
 import { drawBubble } from "../art/icons";
@@ -196,6 +196,7 @@ export class Scene {
     });
     items.push({ y: LOUNGE.lamp.y, draw: () => floorLampHD(p) });
     items.push({ y: LOUNGE.plant.y + 27, draw: () => plantHD(p, A(LOUNGE.plant.x), A(LOUNGE.plant.y)) });
+    items.push({ y: LOUNGE.goods.y + 29, draw: () => goodsHD(p) });
 
     for (const a of avatars) {
       if (a.seat) continue;

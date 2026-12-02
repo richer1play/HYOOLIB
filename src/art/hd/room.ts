@@ -324,7 +324,7 @@ export const chairFrontHD = () => chair("front");
 /** 남쪽에 앉은 사람의 허리를 가리는 등받이 */
 export const chairOverHD = () => chair("over");
 
-/** 이달의 신간 진열대 (x,y: 논리 좌표 PROPS.stand) */
+/** 신간 매대 (x,y: 논리 좌표 PROPS.stand). 누르면 신간·베스트·스테디 + 광고 자리 */
 export function standHD(p: Px) {
   const x = A(PROPS.stand.x);
   const y = A(PROPS.stand.y);

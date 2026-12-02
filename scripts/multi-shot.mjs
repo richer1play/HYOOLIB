@@ -38,12 +38,36 @@ const mailServer = SITE
       });
     }).listen(MAIL_PORT);
 
+// 도서관 정보나루 인기대출도서 API 대신 받아 보는 가짜 서버 (실제 책이 아닌 시험용 목록)
+const libQueries = [];
+const LIB_PORT = 8797;
+const libDoc = (name, year, extra = {}) => ({ doc: { bookname: name, authors: "시험 지은이", publisher: "시험 출판사", publication_year: year, bookImageURL: "https://example.com/cover.jpg", ...extra } });
+const libServer = SITE
+  ? null
+  : createHttpServer((req, res) => {
+      const u = new URL(req.url, "http://x");
+      libQueries.push(Object.fromEntries(u.searchParams));
+      const days = (new Date(u.searchParams.get("endDt")) - new Date(u.searchParams.get("startDt"))) / 86_400_000;
+      const docs =
+        days > 400
+          ? Array.from({ length: 12 }, (_, i) => libDoc(`오래 빌린 시험 책 ${i + 1}`, "2019"))
+          : [
+              libDoc("요즘 시험 책 1", "2026"),
+              libDoc("요즘 시험 책 1", "2026"), // 같은 책이 두 번 (판만 다름) → 한 번만
+              libDoc("작년 시험 책", "2025"),
+              libDoc("<b>태그</b> 시험 책", "2026"),
+              ...Array.from({ length: 12 }, (_, i) => libDoc(`예전 시험 책 ${i + 1}`, "2018")),
+            ];
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ response: { resultNum: docs.length, docs } }));
+    }).listen(LIB_PORT);
+
 let server = null;
 if (!SITE) {
   // 지난 시험의 열람실 기록이 섞이지 않게 매번 빈 저장소로
   const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
   server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key", "--var", "PER_WHO:100",
-    "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`], {
+    "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`,
+    "--var", "LIBRARY_KEY:test-lib-key", "--var", `LIBRARY_API:http://127.0.0.1:${LIB_PORT}`], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -180,6 +204,22 @@ await A.page.screenshot({ path: `shots/${PREFIX}-A-rooms.png` });
 await A.page.keyboard.press("Escape");
 
 // 의견 보내기: 저장 → 30초 안에 또 보내면 "slow" → 운영자 페이지(비밀값)에서 보임
+// 신간 매대: 정보나루에서 하루 한 번 받아 둔 목록 (제목·저자·출판사·연도만, 표지 주소는 버림)
+if (!SITE) {
+  let stand = null;
+  for (let i = 0; i < 30 && !stand; i++) {
+    stand = (await (await fetch(`${BASE}/api/stand`)).json()).stand;
+    if (!stand) await new Promise((r) => setTimeout(r, 1000));
+  }
+  const list = (t) => stand?.lists.find((l) => l.tab === t)?.books ?? [];
+  const q = libQueries[0] ?? {};
+  ok(q.authKey === "test-lib-key" && q.addCode === "0" && q.format === "json" && libQueries.length === 2, `신간 매대: 정보나루를 두 번 부름 (교양 도서, json) ${JSON.stringify(q).slice(0, 80)}`);
+  ok(list("best").length === 10 && list("best").filter((b) => b.title === "요즘 시험 책 1").length === 1, `베스트: 10권, 같은 책은 한 번만 (${list("best").length}권)`);
+  ok(list("new").length > 0 && list("new").every((b) => Number(b.year) >= 2026 - 1) && !list("new").some((b) => b.year === "2018"), `신간: 요즘 나온 책만 (${list("new").map((b) => b.year).join(",")})`);
+  ok(list("steady").length === 10, `스테디: 최근 3년 대출 순위 (${list("steady").length}권)`);
+  ok(!JSON.stringify(stand).includes("cover.jpg") && Object.keys(list("best")[0] ?? {}).sort().join() === "author,publisher,title,year", "표지 주소 등은 버리고 제목·저자·출판사·연도만 남김");
+}
+
 const fbPost = (page, text) =>
   page.evaluate(
     (t) => fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "바라요", text: t }) }).then((r) => r.json()),
@@ -188,6 +228,7 @@ const fbPost = (page, text) =>
 // 실제 사이트에서는 의견을 보내지 않는다 (운영자 의견함에 시험 글이 쌓이지 않게)
 if (!SITE) {
   const fb1 = await fbPost(A.page, "시험 의견: 라운지 좋아요 <b>굵게</b>");
+  globalThis.fb1At = Date.now();
   const fb2 = await fbPost(A.page, "두 번째");
   ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
   // 의견함: 비밀값 → 쿠키, 주소에서 비밀값을 지움
@@ -195,6 +236,7 @@ if (!SITE) {
   const ask = await fetch(`${BASE}/feedback`);
   const login = await fetch(`${BASE}/feedback?key=test-key`, { redirect: "manual" });
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  globalThis.fbCookie = cookie; // 아래에서 비밀값을 일부러 여러 번 틀려 잠기므로, 광고 문의 확인은 이 쿠키로
   const viaForm = await fetch(`${BASE}/feedback`, {
     method: "POST",
     redirect: "manual",
@@ -296,10 +338,29 @@ const target = await A.page.evaluate(() => {
 await A.page.waitForFunction((n) => window.__hyu.net.room === n && window.__hyu.net.state === "online", target, { timeout: 10000 });
 ok((await A.page.textContent("#room-name")) === `${target}관 열람실`, `A 가 관 목록에서 ${target}관으로 옮겨 감`);
 
+// 광고 문의: 연락처가 있어야 받음 → 의견함에 연락처와 함께 보이고 운영자 메일로도 감 (빈도 제한 30초가 지난 뒤)
+if (!SITE) {
+  const post = (body) =>
+    A.page.evaluate((b) => fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), body);
+  // 연락처 없는 광고 문의는 400 (일부러 내는 오류라 브라우저 밖에서 보냄)
+  const noContact = (
+    await fetch(`${BASE}/api/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "광고 문의", text: "[독서 소품] 시험 공방\n\n연락처 없이" }) })
+  ).status;
+  const wait = 31_000 - (Date.now() - globalThis.fb1At);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const okStatus = await post({ kind: "광고 문의", text: "[독서 소품] 시험 공방\n\n책갈피를 한 달 소개하고 싶어요.", contact: "ad@example.test" });
+  const box = await (await fetch(`${BASE}/feedback`, { headers: { Cookie: globalThis.fbCookie } })).text();
+  ok(noContact === 400 && okStatus === 200, `광고 문의: 연락처가 없으면 거절, 있으면 받음 (${noContact}, ${okStatus})`);
+  ok(box.includes("광고 문의") && box.includes("ad@example.test") && box.includes("180일"), "의견함에 광고 문의가 연락처와 함께 보임 (180일 뒤 지움 안내, 비밀값 잠금 중에도 쿠키로 열림)");
+  for (let i = 0; i < 20 && mails.length < 2; i++) await new Promise((r) => setTimeout(r, 250));
+  ok(mails[1]?.body.subject.includes("광고 문의") && mails[1]?.body.text.includes("연락처: ad@example.test"), `광고 문의도 운영자 메일로 (제목: ${mails[1]?.body.subject})`);
+}
+
 await A.ctx.close();
 await browser.close();
 if (server) process.kill(-server.pid);
 mailServer?.close();
+libServer?.close();
 if (problems.length) {
   console.error("브라우저 오류:\n" + problems.join("\n"));
   failed++;

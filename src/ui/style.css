@@ -742,3 +742,27 @@ a.primary { display: block; text-align: center; text-decoration: none; }
   #flash.on { animation: none; }
   .stamped #stamp { animation: none; opacity: 0.9; }
 }
+
+/* ── 광고 칸 (src/ads.ts): 글자만, 맨 앞에 '광고' ── */
+.ad { background: var(--deep); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ad-head { color: var(--moon); }
+.ad-tag { display: inline-block; margin-right: 6px; padding: 0 5px; background: var(--moon); color: var(--deep); }
+.ad-name { color: var(--paper); }
+.ad-name .meta, .ad-line { color: var(--moon); }
+.ad-go { align-self: flex-start; margin-top: 4px; color: var(--lamp); text-underline-offset: 3px; }
+.ad-invite { color: var(--moon); word-break: keep-all; }
+.link.inline { margin: 0; padding: 0 2px; }
+
+/* ── 신간 매대 목록 (도서관 대출 순위) ── */
+.stand-wrap { display: flex; flex-direction: column; gap: 8px; }
+.stand-panel { display: flex; flex-direction: column; gap: 6px; }
+.stand-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.stand-list li { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; background: var(--deep); }
+.stand-list .rank { flex: none; width: 18px; text-align: right; color: var(--lamp); font-variant-numeric: tabular-nums; }
+.stand-book { display: flex; flex-direction: column; min-width: 0; }
+.stand-book .meta { color: var(--moon); overflow-wrap: anywhere; }
+.stand-source { margin: 0; word-break: keep-all; }
+.stand-source a { color: var(--moon); }
+
+/* 개인정보 처리방침 */
+.policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }

@@ -38,6 +38,7 @@ const BLOCKERS: Rect[] = [
   ...LOUNGE.armchairs.map((a) => ({ x: a.x - 11, y: a.y - 8, w: 22, h: 12 })),
   { x: LOUNGE.lamp.x - 4, y: LOUNGE.lamp.y - 4, w: 8, h: 6 },
   { x: LOUNGE.plant.x, y: LOUNGE.plant.y, w: 16, h: 30 },
+  { x: LOUNGE.goods.x - 2, y: LOUNGE.goods.y + 18, w: 38, h: 12 }, // 소품 진열대 (아래 장만 막음)
 ];
 
 const MARGIN = 6; // 방 가장자리 여백
@@ -77,7 +78,7 @@ export function seatSpritePos(s: Seat): { x: number; y: number } {
 
 // ── 누를 수 있는 것들 ───────────────────────────────
 
-export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate" | "fire" | "bar" | "door";
+export type Spot = "stand" | "shelf" | "music" | "cat" | "window" | "donate" | "fire" | "bar" | "goods" | "door";
 
 interface SpotDef {
   id: Spot;
@@ -101,6 +102,7 @@ export const SPOTS: SpotDef[] = [
   { id: "door", hit: { x: WALL_X + WALL_W - 4, y: DOOR.y0 - 22, w: 22, h: DOOR.y1 - DOOR.y0 + 30 }, approach: { x: WALL_X - 14, y: (DOOR.y0 + DOOR.y1) / 2 } },
   { id: "fire", hit: { x: LOUNGE.fire.x, y: 20, w: LOUNGE.fire.w, h: 56 }, approach: { x: LOUNGE.fire.x + 24, y: 104 } },
   { id: "bar", hit: { x: LOUNGE.bar.x - 4, y: 14, w: LOUNGE.bar.w + 8, h: 76 }, approach: { x: LOUNGE.bar.x + 23, y: 118 } },
+  { id: "goods", hit: { x: LOUNGE.goods.x - 2, y: LOUNGE.goods.y - 12, w: 38, h: 44 }, approach: { x: LOUNGE.goods.x + 17, y: LOUNGE.goods.y + 38 } },
 ];
 
 function inRect(x: number, y: number, r: Rect) {

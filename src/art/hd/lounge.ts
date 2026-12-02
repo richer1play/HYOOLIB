@@ -357,3 +357,65 @@ export function floorLampHD(p: Px) {
   p.hline(x - 7, y - 51, 15, "#e8d6b0");
   p.hline(x - 9, y - 41, 19, "#c8b08a");
 }
+
+// "소품" 간판 글자 (9줄 픽셀 글씨)
+const SO = ["...o...", "..o.o..", ".o...o.", "o.....o", ".......", "...o...", "...o...", "ooooooo", "......."];
+const PUM = ["ooooooo", ".o...o.", "ooooooo", ".......", "ooooooo", "...o...", "ooooooo", "o.....o", "ooooooo"];
+
+/** 독서 소품 진열대 (광고 자리): 낮은 유리장 + 코르크 판에 걸린 책갈피·키링 + "소품" 간판 */
+export function goodsHD(p: Px) {
+  const x = A(LOUNGE.goods.x);
+  const y = A(LOUNGE.goods.y);
+  const w = 51;
+  p.ellipse(x + w / 2, y + 45, w / 2, 3, "rgba(30,15,8,0.25)");
+  // 간판
+  p.rect(x + 13, y - 15, 25, 14, K.woodD);
+  p.rect(x + 14, y - 14, 23, 12, "#f6ecd6");
+  [SO, PUM].forEach((g, gi) =>
+    g.forEach((row, r) => [...row].forEach((c, i) => c === "o" && p.px(x + 17 + gi * 9 + i, y - 13 + r, "#7a3b30"))),
+  );
+  // 기둥 + 코르크 판
+  p.vline(x + 5, y, 30, K.woodD);
+  p.vline(x + w - 6, y, 30, K.woodD);
+  p.rect(x + 2, y + 1, w - 4, 23, K.woodD);
+  p.rect(x + 3, y + 2, w - 6, 21, "#c9a46e");
+  for (let yy = y + 4; yy < y + 22; yy += 4) for (let xx = x + 6; xx < x + w - 5; xx += 5) p.px(xx, yy, "#a8834e");
+  // 책갈피 셋 (술 달린 끈)
+  ["#b4544a", "#4f7a6a", "#4a6a9c"].forEach((c, i) => {
+    const bx = x + 7 + i * 6;
+    p.px(bx + 1, y + 3, K.brassD);
+    p.rect(bx, y + 4, 4, 13, c);
+    p.vline(bx + 1, y + 5, 10, "rgba(255,255,255,0.35)");
+    p.rect(bx + 1, y + 17, 2, 3, K.brass);
+  });
+  // 키링 둘 (고리 + 작은 장식: 하트, 책)
+  [
+    { cx: x + 32, c: "#e7a6a6" },
+    { cx: x + 42, c: "#d9a94a" },
+  ].forEach(({ cx, c }, i) => {
+    p.px(cx, y + 3, K.brassD);
+    p.rect(cx - 2, y + 4, 5, 1, K.brass);
+    p.px(cx - 2, y + 5, K.brass);
+    p.px(cx + 2, y + 5, K.brass);
+    p.rect(cx - 2, y + 6, 5, 1, K.brass);
+    p.vline(cx, y + 7, 3, K.brassD);
+    if (i === 0) {
+      p.rect(cx - 3, y + 10, 3, 3, c);
+      p.rect(cx + 1, y + 10, 3, 3, c);
+      p.rect(cx - 2, y + 13, 5, 2, c);
+      p.px(cx, y + 15, c);
+    } else {
+      p.rect(cx - 3, y + 10, 7, 8, K.outline);
+      p.rect(cx - 2, y + 11, 5, 6, c);
+      p.vline(cx, y + 11, 6, "rgba(0,0,0,0.25)");
+    }
+  });
+  // 낮은 유리장 (안에 북커버·책갈피 묶음)
+  p.rect(x, y + 28, w, 16, K.wood);
+  p.hline(x, y + 28, w, K.woodH);
+  p.rect(x + 3, y + 31, w - 6, 10, "#2a3a44");
+  ["#e7a6a6", "#8a5a8c", "#d9a94a", "#5e8c6a", "#c97a4a"].forEach((c, i) => p.rect(x + 6 + i * 8, y + 34, 6, 7, c));
+  p.hline(x + 4, y + 32, w - 8, "rgba(220,235,240,0.45)");
+  p.rect(x + 2, y + 44, 3, 2, K.woodD);
+  p.rect(x + w - 5, y + 44, 3, 2, K.woodD);
+}

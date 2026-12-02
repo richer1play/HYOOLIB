@@ -20,7 +20,10 @@ async function loanItems(api: string, key: string, startDt: string, endDt: strin
   }
   const r = await fetch(u, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error(`정보나루 HTTP ${r.status}`);
-  return loanDocs(await r.json());
+  const json = (await r.json()) as { response?: { error?: unknown } };
+  // 인증키 승인 전·한도 초과 등은 200 으로 오면서 error 칸에 이유를 적어 준다 → 운영자 통계에 보이게
+  if (json?.response?.error) throw new Error(`정보나루: ${String(json.response.error).slice(0, 120)}`);
+  return loanDocs(json);
 }
 
 const books = (docs: Record<string, unknown>[]): StandBook[] => {

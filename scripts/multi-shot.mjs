@@ -90,14 +90,14 @@ const ok = (cond, label) => {
 const problems = [];
 
 const browser = await chromium.launch();
-async function enter(name, options) {
+async function enter(name, options, query = "") {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
   // 의견 보내기 빈도 제한 시험의 429 는 일부러 낸 것이라 빼고 본다
   page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
   page.on("response", (r) => r.status() >= 400 && !(r.status() === 429 && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/" + query);
   await page.evaluate(() => document.fonts.ready);
   await page.click("#enter");
   await page.waitForFunction(() => window.__hyu?.net.state === "online", null, { timeout: 15000 });
@@ -111,7 +111,9 @@ const people = (page) => page.evaluate(() => document.getElementById("people").t
 
 const A = await enter("A", { viewport: { width: 1280, height: 860 } });
 const roomA = await A.page.evaluate(() => window.__hyu.net.room);
-const B = await enter("B", { ...devices["iPhone 13"] });
+// B 는 스레드 글의 링크(?from=threads)로 들어온 휴대폰 (측정: 유입·기기)
+const B = await enter("B", { ...devices["iPhone 13"] }, "?from=threads");
+ok(!(await B.page.evaluate(() => location.search)).includes("from="), "유입 표시(?from=)는 읽은 뒤 주소에서 지움 (공유할 때 따라가지 않게)");
 const roomB = await B.page.evaluate(() => window.__hyu.net.room);
 ok(roomA === roomB, `두 사람이 같은 열람실 (제${roomA}열람실)`);
 await A.page.waitForFunction(() => window.__hyu.peers.size >= 1, null, { timeout: 5000 });
@@ -290,6 +292,13 @@ await A.page.waitForFunction((id) => (window.__hyu.peers.get(id)?.x ?? 0) > 330 
 ok((await B.page.textContent("#room-name")).includes("라운지"), "B 가 문을 지나 라운지로 감 (B 화면 위쪽에 '라운지')");
 await B.page.screenshot({ path: `shots/${PREFIX}-B-lounge.png` });
 
+// 측정: B 가 후원 화면을 열어 봄 → 나갈 때 머문 시간과 함께 안내 데스크로
+await B.page.click("#menu-chip");
+await B.page.click("#mn-donate");
+await B.page.waitForFunction(() => document.getElementById("sheet-title").textContent === "휴앤서관 후원");
+await B.page.keyboard.press("Escape");
+await B.page.waitForTimeout(300);
+
 // B 가 나가면 A 에서 사라짐
 await B.ctx.close();
 await A.page.waitForFunction((id) => !window.__hyu.peers.has(id), bId, { timeout: 10000 });
@@ -354,6 +363,30 @@ if (!SITE) {
   ok(box.includes("광고 문의") && box.includes("ad@example.test") && box.includes("180일"), "의견함에 광고 문의가 연락처와 함께 보임 (180일 뒤 지움 안내, 비밀값 잠금 중에도 쿠키로 열림)");
   for (let i = 0; i < 20 && mails.length < 2; i++) await new Promise((r) => setTimeout(r, 250));
   ok(mails[1]?.body.subject.includes("광고 문의") && mails[1]?.body.text.includes("연락처: ad@example.test"), `광고 문의도 운영자 메일로 (제목: ${mails[1]?.body.subject})`);
+}
+
+// 운영자 통계: 쿠키 없으면 의견함(로그인)으로, 있으면 가설 판정·날짜별 숫자·후원 기록·CSV
+if (!SITE) {
+  const noCookie = await fetch(`${BASE}/feedback/stats`, { redirect: "manual" });
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const saved = await fetch(`${BASE}/feedback/stats`, {
+    method: "POST",
+    headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ date: today, n: "2", won: "8000" }),
+  });
+  const statsHtml = await saved.text();
+  const csv = await (await fetch(`${BASE}/feedback/stats.csv`, { headers: { Cookie: globalThis.fbCookie } })).text();
+  const statsShot = await A.ctx.newPage();
+  await statsShot.setViewportSize({ width: 430, height: 900 });
+  await statsShot.setContent(statsHtml);
+  await statsShot.screenshot({ path: `shots/${PREFIX}-stats.png`, fullPage: true });
+  const [head, row] = csv.replace(/^\ufeff/, "").split("\r\n");
+  const col = (name) => Number(row.split(",")[head.split(",").indexOf(`"${name}"`)]);
+  ok(noCookie.status === 303 && noCookie.headers.get("location") === "/feedback", "통계: 쿠키 없으면 의견함 로그인으로");
+  ok(statsHtml.includes("핵심 가설") && statsHtml.includes("2건 · 8,000원 저장했어요"), "통계: 가설 판정이 보이고 후원 기록(2건·8,000원)이 저장됨");
+  ok(col("발걸음") >= 2 && col("스레드") >= 1 && col("휴대폰") >= 1 && col("컴퓨터") >= 1, `통계: 발걸음 ${col("발걸음")}, 스레드 ${col("스레드")}, 휴대폰 ${col("휴대폰")}·컴퓨터 ${col("컴퓨터")}`);
+  ok(col("후원 화면") >= 1 && col("평균 분") > 0 && col("후원 건수") === 2 && col("광고 문의") >= 1 && col("동시 최고") >= 2,
+    `통계: 나간 사람의 머문 시간·누른 것 (후원 화면 ${col("후원 화면")}, 평균 ${col("평균 분")}분, 동시 최고 ${col("동시 최고")}, 광고 문의 ${col("광고 문의")})`);
 }
 
 await A.ctx.close();

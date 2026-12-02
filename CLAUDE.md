@@ -39,10 +39,11 @@ src/ui/                 market.ts(광고 칸·신간 매대 목록), 화면 UI �
 public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
 public/manifest.webmanifest  홈 화면에 추가 (아이콘: python3 scripts/icons.py)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
-worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/stand, /api/feedback(의견·광고 문의), /feedback(운영자 의견함) 만 처리, 나머지는 정적 파일
+worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/stand, /api/feedback(의견·광고 문의), /feedback(운영자 의견함), /feedback/stats(통계) 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
 worker/lobby.ts         안내 데스크 Durable Object 하나: 관별 인원·오늘 발걸음·함께 옮겨 적은 줄(GET /api/rooms), 의견함(180일 뒤 삭제), 신간 매대 목록
 worker/stand.ts         도서관 정보나루 인기대출도서 받아 오기 (하루 한 번, 비밀값 LIBRARY_KEY)
+worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV
 scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
 ```
@@ -55,7 +56,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
 - `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(차 한 잔) → 독서 소품 진열대 → 광고 문의 → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
-- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
@@ -85,6 +86,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 
 - 그림은 외부 이미지 파일 대신 코드(글자 격자)로 그린다. docs/STYLE.md 를 따른다.
 - 그림을 고친 뒤에는 `npm run shot` 으로, 앱을 고친 뒤에는 `npm run shot:app` 으로 직접 확인하고 나서 완료라고 말한다.
+- 측정은 이름 없는 숫자만: 처음 들어올 때 유입 종류·기기·이 기기로 전에 온 날 수, 누른 것(tally), 머문 시간. 나갈 때 열람실이 한 번에 안내 데스크로 넘긴다 (요청 수 안 늘림). 스레드 등에 올리는 링크는 `?from=threads` 처럼.
 - 서버로 보내는 것은 이벤트뿐이다. 자유 입력 글자(이름·책 제목 등)는 다른 사람에게 보내지 않는다. (의견 보내기만 운영자에게)
 - 휴대폰: 확대 막기(viewport·touch-action), 길게 누르기 메뉴 막기, 아무도 안 움직이면 30fps, 화면 꺼짐 방지(메뉴에서 끄기)
 - 화면(UI·UX)은 컴퓨터와 휴대폰이 똑같다: 좁다고 숨기지 않고 같은 것을 같은 자리에 둔다. 위쪽 줄은 360px 한 줄에 맞춘다 (docs/PLAN.md).

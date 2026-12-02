@@ -5,8 +5,14 @@
 import { DurableObject } from "cloudflare:workers";
 import { SPAWN } from "../src/shared/layout";
 import {
-  ROOM_CAPACITY, MAX_MSG_LENGTH, parseClientMsg, type PeerState, type ServerMsg,
+  ROOM_CAPACITY, MAX_MSG_LENGTH, parseClientMsg, type PeerState, type ServerMsg, type TallyKey, type VisitInfo,
 } from "../src/shared/protocol";
+
+/** 나갈 때 안내 데스크에 넘기는 한 사람 몫 (이름 없이 숫자만): 연결돼 있던 시간, 누른 것 */
+export interface SessionInfo {
+  ms: number;
+  t: Partial<Record<TallyKey, number>>;
+}
 
 interface Conn {
   room: number;
@@ -18,6 +24,8 @@ interface Conn {
   lines?: number; // 빈도 제한 창 안에서 받은 필사 줄 수
   who?: string; // 보낸 곳 요약 (같은 곳에서 너무 많이 붙지 않게)
   satAt?: number; // 앉은 시각 (책탑 높이: 나중에 들어온 사람에게 "몇 초째" 로 알려 줌)
+  joined?: number; // 인사(hello)한 시각 (머문 시간 측정)
+  tally?: Partial<Record<TallyKey, number>>; // 이 연결에서 누른 것 (나갈 때 안내 데스크로)
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
@@ -94,10 +102,11 @@ export class Room extends DurableObject<Env> {
         book: null,
       };
       c.peer = peer;
+      c.joined = now;
       ws.serializeAttachment(c);
       this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers(true).filter((p) => p.id !== peer.id) });
       this.broadcast({ t: "join", peer }, ws);
-      this.ctx.waitUntil(this.tellLobby(c.room, !m.re));
+      this.ctx.waitUntil(this.tellLobby(c.room, !m.re, m.re ? undefined : m.v));
       return;
     }
 
@@ -145,6 +154,11 @@ export class Room extends DurableObject<Env> {
         if (n <= 0) break;
         c.lines = (c.lines ?? 0) + n;
         this.ctx.waitUntil(this.lobby.addLines(n).catch(() => {}));
+        break;
+      }
+      case "tally": {
+        const t = (c.tally ??= {});
+        t[m.k] = Math.min(50, (t[m.k] ?? 0) + 1);
         break;
       }
       case "hello":
@@ -198,16 +212,19 @@ export class Room extends DurableObject<Env> {
     const c = ws.deserializeAttachment() as Conn | null;
     if (!c?.peer) return;
     const id = c.peer.id;
+    // 머문 시간(최대 12시간)과 누른 것을 나갈 때 한 번에 넘긴다 (따로 부르지 않아 요청 수가 늘지 않음)
+    const session: SessionInfo = { ms: Math.min(12 * 3600_000, Math.max(0, Date.now() - (c.joined ?? Date.now()))), t: c.tally ?? {} };
     c.peer = null;
+    c.tally = undefined;
     ws.serializeAttachment(c);
     this.broadcast({ t: "leave", id }, ws);
-    this.ctx.waitUntil(this.tellLobby(c.room, false));
+    this.ctx.waitUntil(this.tellLobby(c.room, false, undefined, session));
   }
 
   /** 안내 데스크에 이 열람실 인원을 알림 (실패해도 열람실은 그대로) */
-  private async tellLobby(room: number, joined: boolean) {
+  private async tellLobby(room: number, joined: boolean, visit?: VisitInfo, session?: SessionInfo) {
     try {
-      await this.lobby.report(room, this.peers().length, joined); // 인원 알림 + 발걸음을 한 번에 (요청 수 아끼기)
+      await this.lobby.report(room, this.peers().length, joined, visit, session); // 인원 알림 + 발걸음 + 측정을 한 번에 (요청 수 아끼기)
     } catch {
       /* 안내 데스크가 잠깐 안 돼도 무시 */
     }

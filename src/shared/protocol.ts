@@ -33,8 +33,27 @@ export interface PeerState {
   sat?: number; // 앉은 지 몇 초째 (들어올 때 받는 목록에만. 책탑 높이용)
 }
 
+// ── 측정 (운영자 통계, 이름 없이 숫자만) ──
+/** 어디서 왔나 (주소의 ?from= · 앱 안 브라우저 · 이전 페이지 사이트 종류만. 주소 자체는 보내지 않음) */
+export const SOURCES = ["threads", "instagram", "kakao", "naver", "google", "x", "direct", "other"] as const;
+export type Source = (typeof SOURCES)[number];
+/** 처음 들어올 때 한 번: s 유입, d 휴대폰(p)/컴퓨터(d), n 이 기기로 전에 온 날 수, g 마지막으로 온 지 며칠 (처음이면 0) */
+export interface VisitInfo {
+  s: Source;
+  d: "p" | "d";
+  n: number;
+  g: number;
+}
+/** 누른 것·머문 시간 이정표 세기 (가설 검증용). stayN: 이 페이지에서 N분을 넘김 (페이지마다 한 번) */
+export const TALLY_KEYS = [
+  "stand", "bar", "tea", "goods", "donate", "donatego", "adask", "adgo_stand", "adgo_bar", "adgo_goods",
+  "stay5", "stay15", "stay30", "stay60",
+] as const;
+export type TallyKey = (typeof TALLY_KEYS)[number];
+
 export type ClientMsg =
-  | { t: "hello"; name: string; look: LookTuple; re?: true } // re: 다시 연결 (발걸음 수에 안 셈)
+  | { t: "hello"; name: string; look: LookTuple; re?: true; v?: VisitInfo } // re: 다시 연결 (발걸음 수에 안 셈), v: 처음 들어올 때만
+  | { t: "tally"; k: TallyKey }
   | { t: "move"; x: number; y: number }
   | { t: "sit"; seat: string }
   | { t: "stand" }
@@ -102,6 +121,13 @@ const isInt = (v: unknown, lo: number, hi: number): v is number =>
 const clampCoord = (v: unknown, hi: number): number | null =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(hi, Math.round(v))) : null;
 
+function parseVisit(v: unknown): VisitInfo | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (!(SOURCES as readonly string[]).includes(o.s as string) || (o.d !== "p" && o.d !== "d") || !isInt(o.n, 0, 999) || !isInt(o.g, 0, 999)) return null;
+  return { s: o.s as Source, d: o.d, n: o.n, g: o.g };
+}
+
 /** 받은 글자를 검사해서 올바른 메시지면 돌려주고, 아니면 null */
 export function parseClientMsg(raw: string): ClientMsg | null {
   if (raw.length > MAX_MSG_LENGTH) return null;
@@ -118,7 +144,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       const look = m.look;
       if (!isValidNickname(m.name)) return null;
       if (!Array.isArray(look) || look.length !== 3 || !look.every((n) => isInt(n, 0, 31))) return null;
-      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}) };
+      const v = parseVisit(m.v);
+      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}), ...(v ? { v } : {}) };
     }
     case "move": {
       const x = clampCoord(m.x, ROOM_W);
@@ -142,6 +169,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "line":
       return isInt(m.n, 1, 30) ? { t: "line", n: m.n } : null;
+    case "tally":
+      return (TALLY_KEYS as readonly string[]).includes(m.k as string) ? { t: "tally", k: m.k as TallyKey } : null;
     default:
       return null;
   }

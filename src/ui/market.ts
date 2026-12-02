@@ -16,7 +16,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""):
 }
 
 /** 광고 한 칸: 맨 앞 '광고' 표시 → 광고주 → 이름(· 저자) → 한 줄 문구 → 보러 가기 */
-export function adCard(ad: Ad): HTMLElement {
+export function adCard(ad: Ad, onGo?: (ad: Ad) => void): HTMLElement {
   const box = el("div", "ad");
   const head = el("p", "ad-head");
   head.append(el("span", "ad-tag", "광고"), document.createTextNode(ad.brand));
@@ -30,6 +30,7 @@ export function adCard(ad: Ad): HTMLElement {
     a.href = href;
     a.target = "_blank";
     a.rel = "sponsored noopener noreferrer";
+    if (onGo) a.addEventListener("click", () => onGo(ad));
     box.append(a);
   }
   return box;

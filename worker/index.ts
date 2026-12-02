@@ -4,10 +4,12 @@
 //   /api/feedback  의견 보내기·광고 문의 (POST)
 //   /api/stand     신간 매대 목록 (신간·베스트·스테디, 정보나루 공공데이터. 비밀값 LIBRARY_KEY 가 있어야 채워짐)
 //   /feedback      운영자만 보는 의견 목록 (?key=비밀값, 비밀값 FEEDBACK_KEY 는 Cloudflare 대시보드에서 설정)
+//   /feedback/stats  운영자 통계 (같은 쿠키): 날짜별 숫자 + 핵심 가설 판정 + 후원 기록. /feedback/stats.csv 내려받기
 // 의견이 오면 운영자 메일로 바로 보낸다 (Resend, 비밀값 RESEND_API_KEY · FEEDBACK_TO). 비밀값이 없으면 의견함에만 남는다.
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
 import type { Feedback } from "./lobby";
+import { statsCsv, statsPage } from "./stats";
 
 export { Room } from "./room";
 export { Lobby } from "./lobby";
@@ -139,7 +141,7 @@ function feedbackPage(items: Feedback[], shortKey: boolean): string {
     .join("");
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
-<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요.</p><br>${
+<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요. · <a href="/feedback/stats" style="color:#ffd98c">통계 보기</a></p><br>${
     shortKey ? `<p class="e">비밀값이 짧아요. Cloudflare 에서 16자 이상으로 바꾸는 걸 권해요.</p><br>` : ""
   }<ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
 }
@@ -182,6 +184,32 @@ export default {
       const r = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
       if (r === "ok") ctx.waitUntil(mailFeedback(env, fb, url.host));
       return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : 429);
+    }
+    if (url.pathname === "/feedback/stats" || url.pathname === "/feedback/stats.csv") {
+      // 운영자 통계: 의견함과 같은 쿠키(Path=/feedback)로만
+      const secret = (env as Env & MailEnv).FEEDBACK_KEY;
+      const cookie = readCookie(request, FB_COOKIE);
+      if (!secret || !cookie || !(await sameSecret(cookie, await sessionToken(secret)))) {
+        return new Response(null, { status: 303, headers: { location: "/feedback", ...PAGE_SEC } });
+      }
+      const lobby = env.LOBBY.getByName("lobby");
+      let msg = "";
+      if (request.method === "POST") {
+        if (!sameOrigin(request, url)) return page("forbidden", 403);
+        const f = await request.formData();
+        const date = String(f.get("date") ?? "");
+        const n = Number(f.get("n"));
+        const won = Number(f.get("won"));
+        const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
+        msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
+      }
+      const { days, today, stand } = await lobby.statsDays(400);
+      if (url.pathname.endsWith(".csv")) {
+        return new Response(statsCsv(days), {
+          headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
+        });
+      }
+      return page(statsPage(days, today, stand, msg));
     }
     if (url.pathname === "/feedback") {
       const secret = (env as Env & MailEnv).FEEDBACK_KEY;

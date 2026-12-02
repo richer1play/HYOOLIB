@@ -20,15 +20,15 @@ import { LofiPlayer } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
 import { encode as qrEncode } from "uqr";
 import {
-  AD_INQUIRY, BOOK_STATUSES, CONTACT_MAX, FEEDBACK_KEEP_DAYS, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, STATUSES,
-  type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type StatusId,
+  AD_INQUIRY, BOOK_STATUSES, CONTACT_MAX, FEEDBACK_KEEP_DAYS, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, SOURCES, STATUSES,
+  type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type Source, type StatusId, type TallyKey, type VisitInfo,
 } from "./shared/protocol";
 import { AD_SLOTS, type AdSlot } from "./ads";
 import { STAND_TABS, type StandData, type StandTab } from "./shared/stand";
 import { adCard, adInvite, adsFor, loadStand, standList, standSource } from "./ui/market";
 import { randomNickname } from "./state/names";
 import {
-  loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, readingRecord, dayKey, STAMP_SECONDS, type Profile,
+  loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, readingRecord, dayKey, loadDays, STAMP_SECONDS, type Profile,
 } from "./state/store";
 import { FocusTimer, mmss, DURATION, type TimerMode } from "./state/timer";
 import { chime, shutter, unlockAudio } from "./state/chime";
@@ -145,6 +145,54 @@ let started = false;
 const awake = new ScreenAwake();
 const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
+
+// ── 측정 (운영자 통계용, 이름 없이 숫자만. 처리방침에 적어 둠) ──
+/** 어디서 왔나: 주소의 ?from= → 앱 안 브라우저 → 이전 페이지 사이트 종류. 주소 자체는 보내지 않는다 */
+function visitSource(): Source {
+  const params = new URLSearchParams(location.search);
+  const from = params.get("from")?.toLowerCase();
+  if (params.has("from")) {
+    // 공유할 때 따라가지 않게 주소에서 지움
+    params.delete("from");
+    const q = params.toString();
+    history.replaceState(null, "", location.pathname + (q ? `?${q}` : "") + location.hash);
+  }
+  if (from && (SOURCES as readonly string[]).includes(from)) return from as Source;
+  const ua = navigator.userAgent;
+  if (/Barcelona/i.test(ua)) return "threads"; // 스레드 앱 안 브라우저
+  if (/Instagram/i.test(ua)) return "instagram";
+  if (/KAKAOTALK/i.test(ua)) return "kakao";
+  if (/NAVER\(inapp/i.test(ua)) return "naver";
+  let host = "";
+  try {
+    host = document.referrer ? new URL(document.referrer).hostname : "";
+  } catch {
+    /* 없음 */
+  }
+  if (!host || host === location.hostname) return "direct";
+  if (/(^|\.)threads\.(net|com)$/.test(host)) return "threads";
+  if (/(^|\.)instagram\.com$/.test(host)) return "instagram";
+  if (/kakao/.test(host)) return "kakao";
+  if (/(^|\.)naver\.(com|me)$/.test(host)) return "naver";
+  if (/(^|\.)google\./.test(host)) return "google";
+  if (/(^|\.)(x|twitter)\.com$|^t\.co$/.test(host)) return "x";
+  return "other";
+}
+/** 이 기기로 전에 온 날 수, 마지막으로 온 지 며칠 (이 브라우저 기록으로만 판단) */
+function visitInfo(): VisitInfo {
+  const today = dayKey();
+  const prev = Object.entries(loadDays())
+    .filter(([k, sec]) => k < today && sec > 0)
+    .map(([k]) => k)
+    .sort();
+  const last = prev.at(-1);
+  const g = last ? Math.max(1, Math.round((new Date(today).getTime() - new Date(last).getTime()) / 86_400_000)) : 0;
+  const phone = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return { s: VISIT_SOURCE, d: phone ? "p" : "d", n: Math.min(999, prev.length), g: Math.min(999, g) };
+}
+const VISIT_SOURCE = visitSource();
+/** 누른 것 세기 (연결돼 있을 때만, startRoom 에서 채움) */
+let tally: (k: TallyKey) => void = () => {};
 let bookTitle = ""; // 가져온 책 제목 (내 화면에만)
 const reader = new Reader();
 const music = new LofiPlayer();
@@ -221,8 +269,9 @@ function startRoom() {
     t: "hello",
     name: profile.nickname,
     look: [profile.look.style, profile.look.hair, profile.look.cloth],
-    ...(welcomed ? { re: true as const } : {}),
+    ...(welcomed ? { re: true as const } : { v: visitInfo() }),
   }));
+  tally = (k) => net.send({ t: "tally", k });
 
   const addPeer = (p: PeerState) => {
     const a = new Avatar(p.id, p.name, lookToVariant({ style: p.look[0], hair: p.look[1], cloth: p.look[2] }, p.name));
@@ -730,6 +779,7 @@ function startRoom() {
   }, 3500);
 
   // 오늘 머문 시간 (화면을 보고 있을 때만)
+  let pageSeconds = 0;
   let day = new Date().toDateString();
   let stampedToday = todaySeconds >= STAMP_SECONDS;
   setInterval(() => {
@@ -743,6 +793,10 @@ function startRoom() {
     }
     if (document.visibilityState !== "visible") return;
     todaySeconds += 1;
+    // 이 페이지에서 5·15·30·60분을 넘기면 한 번씩 (H2 체류 가설)
+    pageSeconds += 1;
+    const stay = ({ 300: "stay5", 900: "stay15", 1800: "stay30", 3600: "stay60" } as Record<number, TallyKey>)[pageSeconds];
+    if (stay) tally(stay);
     if (!stampedToday && todaySeconds >= STAMP_SECONDS) {
       // 하루 10분: 오늘의 열람 도장
       stampedToday = true;
@@ -939,6 +993,7 @@ function openSpot(spot: Spot, scene: Scene) {
 // ── 후원 (산사의 쌀 공양처럼, 서버비를 보태는 자발적 응원) ──
 
 function openDonate() {
+  tally("donate");
   openSheet("donate", "휴앤서관 후원", "");
   const body = $("#sheet-body");
   body.append(el("p", "", "휴앤서관은 가입 없이 누구나 쓰는 곳이에요. 한 사람이 만들고, 조용한 광고 몇 자리와 후원으로 꾸려 가요."));
@@ -950,6 +1005,7 @@ function openDonate() {
     a.target = "_blank";
     a.rel = "noopener";
     a.id = "donate-link";
+    a.addEventListener("click", () => tally("donatego"));
     if (!mobile) {
       // 컴퓨터: 카카오페이는 휴대폰 앱에서 열리므로 QR 로 보여 준다
       const qr = qrCanvas(DONATE_URL);
@@ -972,11 +1028,12 @@ function openDonate() {
 /** 라운지 바: 차 한 잔. 광고가 있으면 그 브랜드의 차가 '이달의 차' (광고 표시) */
 function openBar() {
   const ad = adsFor("bar")[0];
+  tally("bar");
   openSheet("bar", "라운지 바", "");
   const body = $("#sheet-body");
   const tea = ad ? ad.name : "따뜻한 보리차";
   if (ad) {
-    body.append(el("p", "soon", "이달의 차"), adCard(ad));
+    body.append(el("p", "soon", "이달의 차"), adCard(ad, adGo));
   } else {
     body.append(el("p", "", `오늘의 차는 ${tea}예요.`));
   }
@@ -984,6 +1041,7 @@ function openBar() {
   give.type = "button";
   give.id = "bar-tea";
   give.addEventListener("click", () => {
+    tally("tea");
     closeSheet();
     onTea(ad ? `광고 · ${ad.brand}의 ${tea} 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.` : "따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
   });
@@ -995,10 +1053,11 @@ function openBar() {
 /** 독서 소품 진열대: 책갈피·키링·북커버 같은 소품 광고 */
 function openGoods() {
   const ads = adsFor("goods");
+  tally("goods");
   openSheet("goods", "독서 소품 진열대", "");
   const body = $("#sheet-body");
   body.append(el("p", "soon", "책갈피·키링·북커버처럼 책 곁에 두는 소품을 소개하는 진열대예요."));
-  if (ads.length) ads.forEach((a) => body.append(adCard(a)));
+  if (ads.length) ads.forEach((a) => body.append(adCard(a, adGo)));
   else body.append(el("p", "", "지금은 진열대가 비어 있어요."));
   body.append(adInvite("소품을 만드는 곳이라면 이 진열대에 소개할 수 있어요.", () => openAdInquiry("goods")));
 }
@@ -1022,8 +1081,12 @@ const sendFailText = (reason: string) =>
       : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.";
 
 /** 광고 문의: 자리 고르기 + 업체 이름·연락처·내용 → 운영자 의견함 (180일 뒤 지움) */
+/** 광고 '보러 가기' 누름 (자리별) */
+const adGo = (ad: { slot: AdSlot }) => tally(`adgo_${ad.slot}`);
+
 function openAdInquiry(slot: AdSlot = "stand") {
   const slots = Object.keys(AD_SLOTS) as AdSlot[];
+  tally("adask");
   openSheet(
     "adask",
     "광고 문의",
@@ -1086,6 +1149,7 @@ function openPrivacy() {
        <li>휴앤서관은 가입이 없어요. 별명·꾸미기·열람 기록·타이머 설정은 이 기기 브라우저에만 저장되고 운영자에게 오지 않아요.</li>
        <li>열람실에서는 정해진 목록의 별명, 꾸미기 번호, 자리, 상태만 주고받고, 나가면 남지 않아요.</li>
        <li>한곳에서 너무 많이 들어오는 것을 막으려고 접속 주소를 알아볼 수 없게 바꾼 값을 잠깐 써요. 저장하지 않아요.</li>
+       <li>운영을 위해 이름 없이 숫자만 세요: 들어온 수, 머문 시간, 휴대폰·컴퓨터, 어디서 왔는지(스레드·인스타 같은 사이트 종류만), 처음 왔는지 다시 왔는지(이 기기 브라우저 기록으로 판단), 매대·바·진열대·후원·광고를 누른 수. 누가 무엇을 했는지는 알 수 없어요.</li>
        <li>의견 보내기: 적은 글만 받아요 (이름·연락처를 묻지 않아요).</li>
        <li>광고 문의: 업체·브랜드 이름, 답장받을 연락처, 문의 내용을 받아 광고 상담 답장에만 써요.</li>
        <li>보관 기간: 의견과 광고 문의는 받은 날부터 ${FEEDBACK_KEEP_DAYS}일이 지나면 저절로 지워져요.</li>
@@ -1321,10 +1385,11 @@ function openShelf(ownBookOption = false) {
 /** 신간 매대: 광고(있으면) → 신간·베스트·스테디 (도서관 대출 순위, 제목·저자·출판사·연도만) → 광고 문의 */
 let standTab: StandTab = "new";
 function openStand() {
+  tally("stand");
   openSheet("stand", "신간 매대", "");
   const body = $("#sheet-body");
   const ads = adsFor("stand");
-  ads.forEach((a) => body.append(adCard(a)));
+  ads.forEach((a) => body.append(adCard(a, adGo)));
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "목록 고르기");

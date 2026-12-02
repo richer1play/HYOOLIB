@@ -5,6 +5,7 @@
 //   /api/stand     신간 매대 목록 (신간·베스트·스테디, 정보나루 공공데이터. 비밀값 LIBRARY_KEY 가 있어야 채워짐)
 //   /feedback      운영자만 보는 의견 목록 (?key=비밀값, 비밀값 FEEDBACK_KEY 는 Cloudflare 대시보드에서 설정)
 //   /feedback/stats  운영자 통계 (같은 쿠키): 날짜별 숫자 + 핵심 가설 판정 + 후원 기록. /feedback/stats.csv 내려받기
+//   /feedback/backup 백업 내려받기(JSON, 개인정보 없음) · /feedback/restore 비상 시점 복구(30일) · /feedback/logout 나가기
 // 의견이 오면 운영자 메일로 바로 보낸다 (Resend, 비밀값 RESEND_API_KEY · FEEDBACK_TO). 비밀값이 없으면 의견함에만 남는다.
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
@@ -121,7 +122,7 @@ const PAGE_STYLE = `<style>body{font-family:system-ui,sans-serif;background:#141
 h1{font-size:20px;color:#ffd98c}ul{list-style:none;padding:0;max-width:720px}li{background:#1a2342;margin:0 0 10px;padding:12px 14px}
 .m{color:#aab3cf;font-size:13px;margin:0 0 4px}p{margin:0}b{color:#ffd98c}
 form{display:flex;gap:8px;max-width:420px}input{flex:1;font:inherit;padding:8px;background:#0e1224;color:#f6ecd6;border:1px solid #3a4a7a}
-button{font:inherit;padding:8px 14px;background:#ffd98c;color:#141a30;border:0}.e{color:#ff9a8a}</style>`;
+button{font:inherit;padding:8px 14px;background:#ffd98c;color:#141a30;border:0}.e{color:#ff9a8a}.ok{color:#8fd19e}code{word-break:break-all;color:#ffd98c}</style>`;
 
 function loginPage(msg = ""): string {
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -129,6 +130,24 @@ function loginPage(msg = ""): string {
 <h1>휴앤서관 의견함</h1>${msg ? `<p class="e">${esc(msg)}</p><br>` : ""}
 <form method="post" action="/feedback"><input type="password" name="key" autocomplete="current-password" placeholder="FEEDBACK_KEY" aria-label="비밀값" required><button>열기</button></form>
 <br><p class="m">한 번 열면 이 브라우저에서 30일 동안 다시 묻지 않아요.</p></html>`;
+}
+
+/** 시점 복구 화면 (운영자 전용). 결과(r)가 있으면 되돌리기 취소용 표를 보여 준다 */
+function restorePage(msg = "", r?: { target: string; undo: string }): string {
+  const done = r
+    ? `<p class="ok">복구를 시작했어요. 몇 초 뒤 <a href="/feedback/stats">통계</a>에서 확인해 주세요.</p><br>
+<p>되돌리기를 <b>취소</b>하고 싶으면 아래 표를 '표' 칸에 넣고 다시 실행하세요 (적어 두세요):</p><p><code>${esc(r.undo)}</code></p><br>`
+    : "";
+  return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>휴앤서관 시점 복구</title>${PAGE_STYLE}
+<h1>비상: 안내 데스크 데이터 시점 복구</h1>${msg ? `<p class="e">${esc(msg)}</p><br>` : ""}${done}
+<p class="m">통계·후원 기록·의견함·광고 문의·신간 목록을 고른 시각(30일 안)의 모습으로 되돌려요. 그 뒤에 쌓인 숫자와 의견은 사라져요.
+열람실 화면·코드는 바뀌지 않아요 (코드 되돌리기는 docs/OPERATIONS.md). 실행하면 되돌리기 취소용 표가 나와요.</p><br>
+<form method="post" action="/feedback/restore" style="flex-direction:column;align-items:stretch;max-width:420px">
+<label class="m">되돌릴 시각 (한국 시각)</label><input type="datetime-local" name="when">
+<label class="m">또는 표 (되돌리기 취소할 때)</label><input name="bookmark" placeholder="0000007b-0000b26e-…" autocomplete="off">
+<label class="m">확인: 되돌리기 라고 적기</label><input name="confirm" autocomplete="off" required>
+<button>실행</button></form><br><p class="m"><a href="/feedback/stats" style="color:#ffd98c">통계로</a></p></html>`;
 }
 
 function feedbackPage(items: Feedback[], shortKey: boolean): string {
@@ -141,7 +160,7 @@ function feedbackPage(items: Feedback[], shortKey: boolean): string {
     .join("");
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
-<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요. · <a href="/feedback/stats" style="color:#ffd98c">통계 보기</a></p><br>${
+<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요. · <a href="/feedback/stats" style="color:#ffd98c">통계 보기</a> · <a href="/feedback/logout" style="color:#ffd98c">나가기</a></p><br>${
     shortKey ? `<p class="e">비밀값이 짧아요. Cloudflare 에서 16자 이상으로 바꾸는 걸 권해요.</p><br>` : ""
   }<ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
 }
@@ -185,70 +204,113 @@ export default {
       if (r === "ok") ctx.waitUntil(mailFeedback(env, fb, url.host));
       return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : 429);
     }
-    if (url.pathname === "/feedback/stats" || url.pathname === "/feedback/stats.csv") {
-      // 운영자 통계: 의견함과 같은 쿠키(Path=/feedback)로만
+    if (url.pathname.startsWith("/feedback/")) {
+      // 운영자 전용 (의견함과 같은 쿠키, Path=/feedback): 통계 · CSV · 백업 내려받기 · 시점 복구 · 나가기
       const secret = (env as Env & MailEnv).FEEDBACK_KEY;
       const cookie = readCookie(request, FB_COOKIE);
+      if (url.pathname === "/feedback/logout") {
+        return new Response(null, {
+          status: 303,
+          headers: { location: "/feedback", "set-cookie": `${FB_COOKIE}=; Path=/feedback; Max-Age=0; HttpOnly; Secure; SameSite=Strict`, ...PAGE_SEC },
+        });
+      }
       if (!secret || !cookie || !(await sameSecret(cookie, await sessionToken(secret)))) {
         return new Response(null, { status: 303, headers: { location: "/feedback", ...PAGE_SEC } });
       }
+      if (request.method === "POST" && !sameOrigin(request, url)) return page("forbidden", 403);
       const lobby = env.LOBBY.getByName("lobby");
-      let msg = "";
-      if (request.method === "POST") {
-        if (!sameOrigin(request, url)) return page("forbidden", 403);
-        const f = await request.formData();
-        const date = String(f.get("date") ?? "");
-        const n = Number(f.get("n"));
-        const won = Number(f.get("won"));
-        const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
-        msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
+      if (url.pathname === "/feedback/stats" || url.pathname === "/feedback/stats.csv") {
+        let msg = "";
+        if (request.method === "POST") {
+          const f = await request.formData();
+          const date = String(f.get("date") ?? "");
+          const n = Number(f.get("n"));
+          const won = Number(f.get("won"));
+          const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
+          msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
+        }
+        const { days, today, stand } = await lobby.statsDays(400);
+        if (url.pathname.endsWith(".csv")) {
+          return new Response(statsCsv(days), {
+            headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
+          });
+        }
+        return page(statsPage(days, today, stand, msg));
       }
-      const { days, today, stand } = await lobby.statsDays(400);
-      if (url.pathname.endsWith(".csv")) {
-        return new Response(statsCsv(days), {
-          headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
+      if (url.pathname === "/feedback/backup") {
+        const b = await lobby.exportBackup();
+        const day = new Date(b.at + 9 * 3600_000).toISOString().slice(0, 10);
+        return new Response(JSON.stringify(b, null, 1), {
+          headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-backup-${day}.json"`, ...PAGE_SEC },
         });
       }
-      return page(statsPage(days, today, stand, msg));
+      if (url.pathname === "/feedback/restore") {
+        if (request.method !== "POST") return page(restorePage());
+        const f = await request.formData();
+        if (String(f.get("confirm") ?? "").trim() !== "되돌리기") return page(restorePage("확인 칸에 '되돌리기' 라고 적어야 실행돼요."), 400);
+        const when = String(f.get("when") ?? "");
+        const mark = String(f.get("bookmark") ?? "").trim();
+        let at: number | null = null;
+        if (mark) {
+          if (!/^[0-9a-f-]{20,120}$/.test(mark)) return page(restorePage("표(bookmark) 모양이 맞지 않아요."), 400);
+        } else {
+          at = Date.parse(`${when}:00+09:00`);
+          if (!Number.isFinite(at) || at > Date.now() - 60_000 || at < Date.now() - 30 * 86_400_000) {
+            return page(restorePage("시각은 지금보다 앞이고 30일 안이어야 해요."), 400);
+          }
+        }
+        let r: { target: string; undo: string };
+        try {
+          r = await lobby.restorePrepare(at, mark || null);
+        } catch (e) {
+          return page(restorePage(`복구를 시작하지 못했어요 (${String((e as Error)?.message ?? e).slice(0, 120)}). 로컬 개발 서버에서는 지원되지 않아요.`), 500);
+        }
+        try {
+          await lobby.restart(); // 일부러 실패하는 호출 (다시 시작하면서 복구가 적용됨)
+        } catch {
+          /* 예상된 실패 */
+        }
+        lobbyCache = null;
+        standCache = null;
+        return page(restorePage("", r));
+      }
+      return new Response(null, { status: 303, headers: { location: "/feedback", ...PAGE_SEC } });
     }
     if (url.pathname === "/feedback") {
       const secret = (env as Env & MailEnv).FEEDBACK_KEY;
       if (!secret) return page("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", 404);
+      // 비밀값은 주소로 받지 않는다 (방문 기록·공유·화면 캡처에 남을 수 있어서). 주소에 붙어 오면 지운 주소로 보낸다
+      if (url.searchParams.has("key")) return new Response(null, { status: 303, headers: { location: "/feedback", ...PAGE_SEC } });
       const who = await whoHash(request);
       const f = fails.get(who);
       const token = await sessionToken(secret);
       // 이미 들어온 사람(쿠키)은 그대로 목록을 본다. 잠금은 비밀값을 넣어 보는 쪽에만 (같은 곳의 다른 사람이 틀려도 운영자는 안 막힘)
       const cookie = readCookie(request, FB_COOKIE);
       const session = !!cookie && (await sameSecret(cookie, token));
-      if (session && request.method === "GET" && !url.searchParams.has("key")) {
+      if (session && request.method === "GET") {
         const items = await env.LOBBY.getByName("lobby").listFeedback(300);
         return page(feedbackPage(items, secret.length < 16));
       }
+      if (request.method !== "POST") return page(loginPage());
       if (f && f.until > Date.now()) return page(loginPage("여러 번 틀려서 잠시 막아 두었어요. 10분 뒤 다시 해 주세요."), 429);
-      // 비밀값을 양식(POST)이나 주소(?key=)로 받으면 → 맞으면 쿠키를 주고 주소에서 비밀값을 지운다
-      let given = url.searchParams.get("key");
-      if (request.method === "POST") {
-        if (!sameOrigin(request, url)) return page("forbidden", 403);
-        given = String((await request.formData()).get("key") ?? "");
+      if (!sameOrigin(request, url)) return page("forbidden", 403);
+      // 양식으로 받은 비밀값이 맞으면 쿠키를 준다
+      const given = String((await request.formData()).get("key") ?? "");
+      if (await sameSecret(given, secret)) {
+        fails.delete(who);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            location: "/feedback",
+            "set-cookie": `${FB_COOKIE}=${token}; Path=/feedback; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`,
+            ...PAGE_SEC,
+          },
+        });
       }
-      if (given !== null) {
-        if (await sameSecret(given, secret)) {
-          fails.delete(who);
-          return new Response(null, {
-            status: 303,
-            headers: {
-              location: "/feedback",
-              "set-cookie": `${FB_COOKIE}=${token}; Path=/feedback; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`,
-              ...PAGE_SEC,
-            },
-          });
-        }
-        const n = (f?.n ?? 0) + 1;
-        fails.set(who, { n, until: n >= FB_FAIL_MAX ? Date.now() + FB_LOCK_MS : 0 });
-        if (fails.size > 5000) fails.clear();
-        return page(loginPage("비밀값이 맞지 않아요."), 403);
-      }
-      return page(loginPage());
+      const n = (f?.n ?? 0) + 1;
+      fails.set(who, { n, until: n >= FB_FAIL_MAX ? Date.now() + FB_LOCK_MS : 0 });
+      if (fails.size > 5000) fails.clear();
+      return page(loginPage("비밀값이 맞지 않아요."), 403);
     }
     if (url.pathname !== "/ws") return env.ASSETS.fetch(request);
 

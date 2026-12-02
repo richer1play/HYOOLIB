@@ -147,6 +147,7 @@ const COLS: [string, (d: DayStats) => string | number][] = [
   ["광고 문의 화면", (d) => ev(d, "adask")],
   ["광고 문의", (d) => d.adask],
   ["광고 클릭", (d) => ev(d, "adgo_stand") + ev(d, "adgo_bar") + ev(d, "adgo_goods")],
+  ["화면 오류", (d) => ev(d, "err")],
   ["의견", (d) => d.fb],
   ["필사 줄", (d) => d.lines],
 ];
@@ -198,7 +199,7 @@ th,td{padding:4px 8px;border-bottom:1px solid #26335c;text-align:right}th{color:
 td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#141a30}
 form{display:flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:760px}input{font:inherit;padding:6px;background:#0e1224;color:#f6ecd6;border:1px solid #3a4a7a;width:9em}
 button{font:inherit;padding:6px 14px;background:#ffd98c;color:#141a30;border:0}.e{color:#8fd19e}</style>
-<h1>휴앤서관 통계</h1><p class="m">한국 날짜 기준 · 이름 없이 숫자만 · 날짜별 숫자는 계속 쌓여요 · <a href="/feedback">의견함</a> · <a href="/feedback/stats.csv">CSV 내려받기</a></p>
+<h1>휴앤서관 통계</h1><p class="m">한국 날짜 기준 · 이름 없이 숫자만 · 날짜별 숫자는 계속 쌓여요 · <a href="/feedback">의견함</a> · <a href="/feedback/stats.csv">CSV 내려받기</a> · <a href="/feedback/backup">백업 내려받기</a> · <a href="/feedback/restore">비상 복구</a> · <a href="/feedback/logout">나가기</a></p>
 ${standLine}
 <h2>핵심 가설 (최근 7일, 후원·광고 문의는 14일)</h2><ul>${cards}</ul>
 <h2>날짜별</h2><div class="wrap"><table><thead><tr>${COLS.map(([h]) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>

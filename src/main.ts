@@ -193,6 +193,25 @@ function visitInfo(): VisitInfo {
 const VISIT_SOURCE = visitSource();
 /** 누른 것 세기 (연결돼 있을 때만, startRoom 에서 채움) */
 let tally: (k: TallyKey) => void = () => {};
+// 화면 오류: 이 사이트 스크립트에서 난 것만, 페이지마다 한 번 센다 (오류 내용은 보내지 않음). 연결 전이면 연결된 뒤에
+let errSeen = false;
+let errSent = false;
+let errOnline = false;
+const flushErr = () => {
+  if (errSeen && !errSent && errOnline) {
+    errSent = true;
+    tally("err");
+  }
+};
+addEventListener("error", (e) => {
+  if (e.filename && !e.filename.startsWith(location.origin)) return; // 브라우저 확장 등 남의 스크립트
+  errSeen = true;
+  flushErr();
+});
+addEventListener("unhandledrejection", () => {
+  errSeen = true;
+  flushErr();
+});
 let bookTitle = ""; // 가져온 책 제목 (내 화면에만)
 const reader = new Reader();
 const music = new LofiPlayer();
@@ -304,6 +323,7 @@ function startRoom() {
   };
 
   net.onState = (s) => {
+    if (s !== "online") errOnline = false;
     if (s !== "online") [...peers.keys()].forEach(dropPeer);
     if (s === "offline" && greet) {
       greet = false;
@@ -316,6 +336,8 @@ function startRoom() {
     switch (m.t) {
       case "welcome":
         welcomed = true;
+        errOnline = true;
+        flushErr();
         [...peers.keys()].forEach(dropPeer);
         m.peers.forEach(addPeer);
         if (greet) {

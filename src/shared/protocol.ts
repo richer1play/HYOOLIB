@@ -48,6 +48,7 @@ export interface VisitInfo {
 export const TALLY_KEYS = [
   "stand", "bar", "tea", "goods", "donate", "donatego", "adask", "adgo_stand", "adgo_bar", "adgo_goods",
   "stay5", "stay15", "stay30", "stay60",
+  "err", // 이 페이지에서 화면 오류가 났음 (페이지마다 한 번, 오류 내용은 보내지 않음)
 ] as const;
 export type TallyKey = (typeof TALLY_KEYS)[number];
 

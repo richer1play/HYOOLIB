@@ -76,8 +76,11 @@ export class Lobby extends DurableObject<Env> {
         this.standStatus = { at: Date.now(), ok: false, note: "받은 책이 없어요 (인증키 승인 전이거나 빈 응답)" };
       }
     } catch (e) {
-      // 정보나루가 안 되면 가진 목록을 그대로 둔다 (30분 뒤 누가 열면 다시)
-      this.standStatus = { at: Date.now(), ok: false, note: String((e as Error)?.message ?? e).slice(0, 160) };
+      // 정보나루가 안 되면 가진 목록을 그대로 둔다 (30분 뒤 누가 열면 다시). 오류 글에 인증키가 섞여 나오지 않게 가림
+      const key = (this.env as StandEnv).LIBRARY_KEY;
+      let note = String((e as Error)?.message ?? e);
+      if (key) note = note.split(key).join("(인증키)");
+      this.standStatus = { at: Date.now(), ok: false, note: note.slice(0, 160) };
     }
     await this.ctx.storage.put("standStatus", this.standStatus);
     await this.purgeOld();
@@ -131,6 +134,32 @@ export class Lobby extends DurableObject<Env> {
     if (!days.length || days[0].date !== t.date) days.unshift(t);
     else days[0] = t;
     return { days, today: t.date, stand: this.standStatus };
+  }
+
+  // ── 백업·복구 (운영자 전용, worker/index.ts 의 /feedback/backup · /feedback/restore) ──
+
+  /** 내려받는 백업: 날짜별 통계·후원 기록·신간 목록 상태. 의견 글·연락처(개인정보)는 넣지 않는다 */
+  async exportBackup() {
+    const m = await this.ctx.storage.list<DayStats>({ prefix: "d:" });
+    const days = new Map([...m.values()].map((d) => [d.date, fillDay(d)]));
+    days.set(this.today().date, this.day);
+    return { kind: "hyoolib-backup", version: 1, at: Date.now(), days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), standStatus: this.standStatus };
+  }
+
+  /**
+   * 시점 복구 준비 (Cloudflare 가 30일 동안 보관하는 기록으로). 시각(ms) 또는 표(bookmark)를 받아
+   * 다음 재시작 때 그 시점으로 돌아가게 하고, 되돌리기를 취소할 표를 돌려준다. 바로 restart() 를 불러야 한다.
+   * 로컬 개발 서버에서는 지원되지 않아 오류가 난다.
+   */
+  async restorePrepare(at: number | null, bookmark: string | null): Promise<{ target: string; undo: string }> {
+    const target = bookmark ?? (await this.ctx.storage.getBookmarkForTime(at!));
+    const undo = await this.ctx.storage.onNextSessionRestoreBookmark(target);
+    return { target, undo };
+  }
+
+  /** 안내 데스크를 다시 시작 (복구 적용). 이 호출은 일부러 실패한다 */
+  async restart() {
+    this.ctx.abort("운영자 시점 복구");
   }
 
   /** 후원 기록 (운영자가 카카오페이를 보고 적음). 날짜: 지난 400일 안 */

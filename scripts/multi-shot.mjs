@@ -93,7 +93,7 @@ const browser = await chromium.launch();
 async function enter(name, options, query = "") {
   const ctx = await browser.newContext(options);
   const page = await ctx.newPage();
-  page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
+  page.on("pageerror", (e) => !String(e).includes("시험 오류") && problems.push(`[${name}] ${e}`));
   // 의견 보내기 빈도 제한 시험의 429 는 일부러 낸 것이라 빼고 본다
   page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
   page.on("response", (r) => r.status() >= 400 && !(r.status() === 429 && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
@@ -233,10 +233,14 @@ if (!SITE) {
   globalThis.fb1At = Date.now();
   const fb2 = await fbPost(A.page, "두 번째");
   ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
-  // 의견함: 비밀값 → 쿠키, 주소에서 비밀값을 지움
-  const bad = await fetch(`${BASE}/feedback?key=wrong`, { redirect: "manual" });
+  // 의견함: 비밀값은 양식으로만 → 쿠키. 주소(?key=)로 온 비밀값은 받지 않고 지운 주소로 보냄 (기록에 남지 않게)
+  const form = (key) =>
+    fetch(`${BASE}/feedback`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ key }) });
+  const bad = await form("wrong");
   const ask = await fetch(`${BASE}/feedback`);
-  const login = await fetch(`${BASE}/feedback?key=test-key`, { redirect: "manual" });
+  const urlKey = await fetch(`${BASE}/feedback?key=test-key`, { redirect: "manual" });
+  ok(urlKey.status === 303 && urlKey.headers.get("location") === "/feedback" && !urlKey.headers.get("set-cookie"), "의견함: 주소에 넣은 비밀값은 받지 않고 주소에서 지움");
+  const login = await form("test-key");
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
   globalThis.fbCookie = cookie; // 아래에서 비밀값을 일부러 여러 번 틀려 잠기므로, 광고 문의 확인은 이 쿠키로
   const viaForm = await fetch(`${BASE}/feedback`, {
@@ -277,7 +281,7 @@ if (!SITE) {
   );
   // 비밀값을 여러 번 틀리면 잠시 막힘
   let last = 0;
-  for (let i = 0; i < 6; i++) last = (await fetch(`${BASE}/feedback?key=nope${i}`, { redirect: "manual" })).status;
+  for (let i = 0; i < 6; i++) last = (await form(`nope${i}`)).status;
   ok(last === 429, `비밀값을 여러 번 틀리면 잠시 막힘 (${last})`);
 }
 
@@ -297,6 +301,11 @@ await B.page.click("#menu-chip");
 await B.page.click("#mn-donate");
 await B.page.waitForFunction(() => document.getElementById("sheet-title").textContent === "휴앤서관 후원");
 await B.page.keyboard.press("Escape");
+// 측정: 화면 오류 (오류 내용 없이 '있었다' 만, 페이지마다 한 번)
+await B.page.evaluate(() => {
+  Promise.reject(new Error("시험 오류"));
+  Promise.reject(new Error("시험 오류"));
+});
 await B.page.waitForTimeout(300);
 
 // B 가 나가면 A 에서 사라짐
@@ -385,6 +394,26 @@ if (!SITE) {
   ok(noCookie.status === 303 && noCookie.headers.get("location") === "/feedback", "통계: 쿠키 없으면 의견함 로그인으로");
   ok(statsHtml.includes("핵심 가설") && statsHtml.includes("2건 · 8,000원 저장했어요"), "통계: 가설 판정이 보이고 후원 기록(2건·8,000원)이 저장됨");
   ok(col("발걸음") >= 2 && col("스레드") >= 1 && col("휴대폰") >= 1 && col("컴퓨터") >= 1, `통계: 발걸음 ${col("발걸음")}, 스레드 ${col("스레드")}, 휴대폰 ${col("휴대폰")}·컴퓨터 ${col("컴퓨터")}`);
+  ok(col("화면 오류") === 1, `통계: 화면 오류는 페이지마다 한 번만 (${col("화면 오류")})`);
+  // 백업 내려받기: 날짜별 통계만, 의견 글·연락처(개인정보)는 없음
+  const backup = await fetch(`${BASE}/feedback/backup`, { headers: { Cookie: globalThis.fbCookie } });
+  const backupText = await backup.text();
+  const bj = JSON.parse(backupText);
+  ok(bj.kind === "hyoolib-backup" && bj.days.some((d) => d.date === today && d.visits >= 2) && !backupText.includes("ad@example.test") && !backupText.includes("시험 의견"),
+    `백업 내려받기: 날짜별 통계 ${bj.days.length}일치, 의견 글·연락처는 넣지 않음`);
+  // 비상 시점 복구: 확인 문구 없으면 거절, 로컬(시점 기록 없음)에서는 안전하게 실패하고 안내 데스크는 그대로
+  const restore = (body) =>
+    fetch(`${BASE}/feedback/restore`, { method: "POST", headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  const noConfirm = await restore({ when: "2026-12-01T10:00", confirm: "" });
+  const tooNew = await restore({ when: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16), confirm: "되돌리기" });
+  const localTry = await restore({ when: new Date(Date.now() + 9 * 3600_000 - 3600_000).toISOString().slice(0, 16), confirm: "되돌리기" });
+  const localText = await localTry.text();
+  const after = await fetch(`${BASE}/feedback/stats`, { headers: { Cookie: globalThis.fbCookie } });
+  ok(noConfirm.status === 400 && tooNew.status === 400 && (localTry.status === 500 ? localText.includes("로컬 개발 서버") : localTry.status === 200) && after.status === 200,
+    `비상 복구: 확인 문구·시각 검사, 로컬에서는 안전하게 실패 (${noConfirm.status}, ${tooNew.status}, ${localTry.status}) 뒤에도 통계 정상`);
+  // 나가기: 쿠키를 지움
+  const out = await fetch(`${BASE}/feedback/logout`, { redirect: "manual", headers: { Cookie: globalThis.fbCookie } });
+  ok(out.status === 303 && /hyu_fb=;.*Max-Age=0/.test(out.headers.get("set-cookie") ?? ""), "의견함 나가기: 쿠키를 지움");
   ok(col("후원 화면") >= 1 && col("평균 분") > 0 && col("후원 건수") === 2 && col("광고 문의") >= 1 && col("동시 최고") >= 2,
     `통계: 나간 사람의 머문 시간·누른 것 (후원 화면 ${col("후원 화면")}, 평균 ${col("평균 분")}분, 동시 최고 ${col("동시 최고")}, 광고 문의 ${col("광고 문의")})`);
 }

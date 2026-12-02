@@ -45,7 +45,7 @@ worker/lobby.ts         안내 데스크 Durable Object 하나: 관별 인원·�
 worker/stand.ts         도서관 정보나루 인기대출도서 받아 오기 (하루 한 번, 비밀값 LIBRARY_KEY)
 worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV
 scripts/                점검 스크립트 (아래 명령 참고)
-docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md)
+docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md), 비상 대응 안내서 (OPERATIONS.md: 코드 되돌리기·데이터 시점 복구·비밀값 교체)
 ```
 
 ## 명령
@@ -74,12 +74,14 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 이 작업 환경에는 Cloudflare API 토큰을 두지 않는다. 빌드 로그는 Cloudflare 대시보드에서 사용자가 확인한다.
   (빌드 결과는 GitHub 커밋 체크로도 보인다: `gh api repos/richer1play/hyoolib/commits/<커밋>/check-runs`)
 - 비밀값은 대시보드(Worker → 설정 → 변수 및 비밀, 유형 "비밀")에만 둔다. 저장소·대화에 적지 않는다.
-  - `FEEDBACK_KEY` (설정됨): 의견함 `https://<주소>/feedback` 에서 한 번 입력 → 30일 쿠키. 5번 틀리면 10분 막힘. 16자 이상 권장
-  - `LIBRARY_KEY` (아직 없음): 도서관 정보나루 인증키. 넣으면 신간 매대에 신간·베스트·스테디(도서관 대출 순위)가 하루 한 번 채워짐
+  - `FEEDBACK_KEY` (설정됨): 의견함 `https://<주소>/feedback` 양식에 한 번 입력 → 30일 쿠키 (주소 `?key=` 로는 받지 않음). 5번 틀리면 10분 막힘. 16자 이상 권장. 나가기 `/feedback/logout`
+  - `LIBRARY_KEY` (설정됨, 정보나루 승인 대기 2026-12-02): 도서관 정보나루 인증키. 넣으면 신간 매대에 신간·베스트·스테디(도서관 대출 순위)가 하루 한 번 채워짐
   - `RESEND_API_KEY`, `FEEDBACK_TO` (선택, 지금은 안 씀): 넣으면 의견이 오면 바로 메일로
   - 로컬 시험은 `--var` 로: shot:multi 가 가짜 메일 서버로 메일 내용까지 확인한다.
 - 보안: 같은 곳(공인 주소)에서 한 열람실에 4명까지(`PER_WHO`, 시험할 땐 `--var PER_WHO:100`). 정적 파일 헤더는 public/_headers,
   Worker 가 만드는 응답 헤더는 worker/index.ts. 실제 사이트 점검(SITE_URL)은 의견을 보내지 않는다.
+- **비상 대응은 docs/OPERATIONS.md**: 코드 되돌리기(대시보드 롤백, 최근 100개 버전), 데이터 시점 복구(`/feedback/restore`, 30일),
+  백업 내려받기(`/feedback/backup` JSON·CSV, 개인정보 없음). 큰 변경 전 지금 코드를 `backup/날짜-이름` 브랜치로 푸시 (이 환경은 태그 푸시가 막힘).
 - 실제 주소: https://hyoolib.richer1play.workers.dev — 푸시하고 1~2분 뒤 `npm run shot:live` 로 반영됐는지 확인한다 (화면의 `/assets/index-*.js` 이름이 로컬 `npm run build` 결과와 같으면 최신).
 
 ## 작업 규칙

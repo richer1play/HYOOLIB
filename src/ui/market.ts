@@ -1,7 +1,7 @@
 // 광고 칸과 신간 매대 목록을 그리는 DOM 조각 (시트에 넣는 것은 main.ts).
 // 글자는 모두 textContent 로 넣는다 (광고 문구·도서 정보가 HTML 로 해석되지 않게).
 
-import { activeAds, safeAdUrl, type Ad, type AdSlot } from "../ads";
+import { activeAds, safeAdUrl, AD_EXAMPLES, type Ad, type AdSlot } from "../ads";
 import { STAND_SOURCE, type StandBook, type StandData, type StandList, type StandTab } from "../shared/stand";
 
 /** 주소 뒤 ?ads=sample → 예시 광고로 자리 점검 */
@@ -33,6 +33,18 @@ export function adCard(ad: Ad, onGo?: (ad: Ad) => void): HTMLElement {
     if (onGo) a.addEventListener("click", () => onGo(ad));
     box.append(a);
   }
+  return box;
+}
+
+/** 광고가 없는 자리의 '광고 예시' 한 칸: 이 자리에 광고가 이렇게 보인다는 것만 (링크 없음) */
+export function adExample(slot: AdSlot): HTMLElement {
+  const ex = AD_EXAMPLES[slot];
+  const box = el("div", "ad ad-example");
+  const head = el("p", "ad-head");
+  head.append(el("span", "ad-tag", "광고 예시"), document.createTextNode(ex.brand));
+  const name = el("p", "ad-name", ex.name);
+  if (ex.by) name.append(el("span", "meta", ` · ${ex.by}`));
+  box.append(head, name, el("p", "ad-line", ex.line), el("p", "fine ad-note", "광고를 내면 이 자리에 이렇게 보여요."));
   return box;
 }
 

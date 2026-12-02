@@ -25,7 +25,7 @@ import {
 } from "./shared/protocol";
 import { AD_SLOTS, type AdSlot } from "./ads";
 import { STAND_TABS, type StandData, type StandTab } from "./shared/stand";
-import { adCard, adInvite, adsFor, loadStand, standList, standSource } from "./ui/market";
+import { adCard, adExample, adInvite, adsFor, loadStand, standList, standSource } from "./ui/market";
 import { randomNickname } from "./state/names";
 import {
   loadProfile, saveProfile, loadTodaySeconds, saveTodaySeconds, readingRecord, dayKey, loadDays, STAMP_SECONDS, type Profile,
@@ -1068,6 +1068,7 @@ function openBar() {
     onTea(ad ? `광고 · ${ad.brand}의 ${tea} 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.` : "따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
   });
   body.append(give);
+  if (!ad) body.append(adExample("bar"));
   body.append(adInvite(ad ? "이 자리에 광고하고 싶다면" : "차·커피 브랜드라면 이 바의 '이달의 차'로 소개할 수 있어요.", () => openAdInquiry("bar")));
   give.focus();
 }
@@ -1080,7 +1081,7 @@ function openGoods() {
   const body = $("#sheet-body");
   body.append(el("p", "soon", "책갈피·키링·북커버처럼 책 곁에 두는 소품을 소개하는 진열대예요."));
   if (ads.length) ads.forEach((a) => body.append(adCard(a, adGo)));
-  else body.append(el("p", "", "지금은 진열대가 비어 있어요."));
+  else body.append(adExample("goods"));
   body.append(adInvite("소품을 만드는 곳이라면 이 진열대에 소개할 수 있어요.", () => openAdInquiry("goods")));
 }
 
@@ -1416,6 +1417,7 @@ function openStand() {
   const body = $("#sheet-body");
   const ads = adsFor("stand");
   ads.forEach((a) => body.append(adCard(a, adGo)));
+  if (!ads.length) body.append(adExample("stand"));
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "목록 고르기");

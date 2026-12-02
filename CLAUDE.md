@@ -102,5 +102,6 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간), `?ads=sample`(예시 광고).
 - 신간 매대에는 허락 없이 쓸 수 있는 사실 정보(제목·저자·출판사·연도)만. 표지·소개글·서점 판매 순위는 싣지 않는다 (docs/PLAN.md).
 - 광고: 맨 앞 '광고' 표시, 글자만, 그 자리를 누른 사람에게만. 광고주 글은 게시 허락을 받고 src/ads.ts 에 기간과 함께. 점검은 `?ads=sample`.
+  광고가 없는 자리에는 '광고 예시' 한 칸(AD_EXAMPLES, 링크 없음)이 보이고, 광고를 넣으면 저절로 사라진다.
 - 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.
 - 사용자와는 한국어로 소통한다.

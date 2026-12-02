@@ -7,7 +7,7 @@ import { hdMinimi, hdOpenBook } from "../art/hd/chars";
 import {
   drawBackgroundHD, windowMaskHD, windowOverlayHD, WIN, tableHD, lampHD, lampBulbHD,
   chairBackHD, chairFrontHD, chairOverHD, standHD, musicHD, turntableSpinHD, plantHD,
-  treeHD, treeLightsHD, catHD, donationBoxHD, garlandLightsHD, lightMaps, LAMPS,
+  treeHD, treeLightsHD, catHD, donationBoxHD, garlandLightsHD, lightMaps, LAMPS, BLOOM,
 } from "../art/hd/room";
 import {
   armchairBackHD, armchairFrontHD, sofaHD, coffeeTableHD, barHD, stoolHD, floorLampHD, fireHD, loungeBulbsHD, goodsHD,
@@ -214,7 +214,8 @@ export class Scene {
 
     // ── 조명: 시간대 어둠(곱하기) + 램프·창 빛(더하기) ──
     const w = this.sky.weather;
-    const maps = lightMaps(timeOfDay(this.sky.hour), this.xmas, this.mask, w === "rain" ? 0.4 : w === "cloudy" ? 0.6 : 1);
+    const tod = timeOfDay(this.sky.hour);
+    const maps = lightMaps(tod, this.xmas, this.mask, w === "rain" ? 0.4 : w === "cloudy" ? 0.6 : 1);
     ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(maps.dark, 0, 0);
     ctx.globalCompositeOperation = "lighter";
@@ -226,8 +227,8 @@ export class Scene {
     fireHD(p, now);
     loungeBulbsHD(p, now);
     if (this.xmas) {
-      treeLightsHD(p, now);
-      garlandLightsHD(p, now);
+      treeLightsHD(p, now, BLOOM[tod]);
+      garlandLightsHD(p, now, BLOOM[tod]);
     }
     if (this.musicOn) {
       turntableSpinHD(p, now);

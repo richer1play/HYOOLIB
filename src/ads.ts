@@ -6,6 +6,7 @@
 //  - 글(이름·문구)은 광고주가 준 그대로, 계약서(또는 메일)에 "휴앤서관에 게시해도 된다" 는 허락을 받아 둔다.
 //    책 광고라도 표지 그림·본문은 싣지 않는다 (출판사가 허락해도 글자만: 휴앤서관 그림 규칙).
 //  - 주소는 https 만. 광고주 사이트는 새 창으로 열린다 (rel="sponsored").
+//  - 광고가 없는 자리에는 '광고 예시' 한 칸(AD_EXAMPLES)이 보인다. 광고를 넣으면 그 자리의 예시는 저절로 사라진다.
 
 export type AdSlot = "stand" | "bar" | "goods";
 
@@ -32,6 +33,19 @@ export interface Ad {
   from: string; // 시작일 "2026-12-01" (한국 날짜, 이날 0시부터)
   to: string; // 끝나는 날 "2026-12-31" (이날 자정까지)
 }
+
+/** 광고가 없는 자리에 보이는 '광고 예시' 한 칸 (이 자리에 광고가 이렇게 보인다는 것만. 링크·누른 수 없음) */
+export interface AdExample {
+  brand: string;
+  name: string;
+  by?: string;
+  line: string;
+}
+export const AD_EXAMPLES: Record<AdSlot, AdExample> = {
+  stand: { brand: "○○출판사", name: "새 책 제목", by: "지은이", line: "출판사가 보낸 한 줄 소개가 여기에 보여요." },
+  bar: { brand: "○○찻집", name: "이달의 차 이름", line: "차를 받을 때 이 이름으로 한 잔을 받아요." },
+  goods: { brand: "○○공방", name: "책갈피·키링 이름", line: "공방이 보낸 한 줄 소개가 여기에 보여요." },
+};
 
 /** 계약한 광고 (지금은 없음) */
 export const ADS: Ad[] = [];

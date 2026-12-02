@@ -751,6 +751,9 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 .ad-name .meta, .ad-line { color: var(--moon); }
 .ad-go { align-self: flex-start; margin-top: 4px; color: var(--lamp); text-underline-offset: 3px; }
 .ad-invite { color: var(--moon); word-break: keep-all; }
+.ad-example { background: transparent; outline: 1px dashed var(--moon); outline-offset: -1px; }
+.ad-example .ad-tag { background: transparent; color: var(--moon); outline: 1px solid var(--moon); outline-offset: -1px; }
+.ad-note { margin-top: 4px; color: var(--moon); }
 .link.inline { margin: 0; padding: 0 2px; }
 
 /* ── 신간 매대 목록 (도서관 대출 순위) ── */

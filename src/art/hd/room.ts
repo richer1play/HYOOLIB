@@ -2,7 +2,7 @@
 // 밤 조명: 장면을 다 그린 뒤 "어둡게 덮는 지도(곱하기)" + "빛 지도(더하기)" 를 얹는다 (시간대별로 한 번만 계산).
 
 import { Px, rng, canvas, A, ART_W, ART_H, READ_ART_W } from "./px";
-import { loungeBackgroundHD, partitionHD, LOUNGE_LIGHTS } from "./lounge";
+import { loungeBackgroundHD, partitionHD, LOUNGE_LIGHTS, FIRE } from "./lounge";
 import { TABLES, PROPS } from "../../shared/layout";
 import { singan, hyuGlyph } from "../room";
 import type { TimeOfDay } from "../sky";
@@ -163,6 +163,37 @@ export function bookshelfHD(p: Px, x: number, y: number, w: number, h: number, s
   }
 }
 
+// ── 빛 번짐 (입체감 2단계): 불빛 둘레의 작은 빛무리. 밤에 가장 진하고 낮엔 옅다 ──
+export const BLOOM: Record<TimeOfDay, number> = { night: 1, dawn: 0.55, sunset: 0.6, day: 0.3 };
+
+const hexRgb = (h: string): [number, number, number] => [
+  parseInt(h.slice(1, 3), 16),
+  parseInt(h.slice(3, 5), 16),
+  parseInt(h.slice(5, 7), 16),
+];
+const haloCache = new Map<string, HTMLCanvasElement>();
+/** 작은 빛무리 조각 (색·크기·세기마다 한 번만 만들어 두고 붙여 쓴다) */
+function halo(rgb: [number, number, number], r: number, strength: number, squash = 1): HTMLCanvasElement {
+  const key = `${rgb}:${r}:${strength.toFixed(3)}:${squash}`;
+  let c = haloCache.get(key);
+  if (!c) {
+    const ry = Math.ceil(r * squash);
+    c = canvas(r * 2 + 1, ry * 2 + 1);
+    new Px(c.getContext("2d")!).light(r, ry, r, rgb, strength, squash);
+    haloCache.set(key, c);
+  }
+  return c;
+}
+/** 빛무리들을 더하기로 얹기 ([조각, 가운데 x, 가운데 y]) */
+function addHalos(p: Px, list: [HTMLCanvasElement, number, number][]) {
+  if (!list.length) return;
+  const ctx = p.ctx;
+  const prev = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
+  for (const [h, cx, cy] of list) ctx.drawImage(h, Math.round(cx - h.width / 2), Math.round(cy - h.height / 2));
+  ctx.globalCompositeOperation = prev;
+}
+
 // 가랜드 (크리스마스): 늘어지는 높이
 const swagY = (x: number) => 8 + Math.round(4 * Math.sin((Math.PI * (x % 60)) / 60));
 const BULBS = ["#ff6a6a", "#ffd75a", "#7ee08a", "#7ac0ff"];
@@ -184,13 +215,17 @@ function garland(p: Px) {
   }
 }
 
-/** 반짝이는 가랜드 전구 (빛 덮은 뒤에 그림) */
-export function garlandLightsHD(p: Px, tMs: number) {
+/** 반짝이는 가랜드 전구 (빛 덮은 뒤에 그림). bloom: 빛 번짐 세기 (BLOOM, 0 이면 없음) */
+export function garlandLightsHD(p: Px, tMs: number, bloom = 0) {
   const step = Math.floor(tMs / 700);
+  const on: [number, number, string][] = [];
   for (let i = 0, x = 6; x < ART_W; i++, x += 12) {
     if ((i + step) % 4 === 0) continue;
-    p.rect(x, swagY(x) + 3, 2, 2, BULBS[i % BULBS.length]);
+    const c = BULBS[i % BULBS.length];
+    p.rect(x, swagY(x) + 3, 2, 2, c);
+    on.push([x, swagY(x) + 3, c]);
   }
+  if (bloom) addHalos(p, on.map(([x, y, c]) => [halo(hexRgb(c), 5, 0.3 * bloom), x + 1, y + 1]));
 }
 
 /** 움직이지 않는 배경: 벽, 서가, 커튼, 명패, 바닥, 러그, 매트 (창틀은 windowOverlayHD) */
@@ -438,16 +473,23 @@ const TREE_LIGHTS: [number, number][] = [
   [1, -66], [-4, -56], [6, -57], [-8, -48], [2, -44], [9, -46], [-13, -34], [-2, -36], [13, -31], [-7, -24], [5, -25], [16, -21], [-15, -16], [0, -16], [10, -14],
 ];
 /** 트리 전구와 별 (빛 덮은 뒤에) */
-export function treeLightsHD(p: Px, tMs: number) {
+export function treeLightsHD(p: Px, tMs: number, bloom = 0) {
   const { cx, base } = TREE;
   const step = Math.floor(tMs / 500);
+  const halos: [HTMLCanvasElement, number, number][] = [];
   TREE_LIGHTS.forEach(([dx, dy], i) => {
-    if ((i + step) % 3 !== 0) p.rect(cx + dx, base + dy, 2, 2, BULBS[(i + step) % BULBS.length]);
+    if ((i + step) % 3 === 0) return;
+    const c = BULBS[(i + step) % BULBS.length];
+    p.rect(cx + dx, base + dy, 2, 2, c);
+    if (bloom) halos.push([halo(hexRgb(c), 4, 0.26 * bloom), cx + dx + 1, base + dy + 1]);
   });
   const sy = base - 78;
-  const bright = Math.floor(tMs / 400) % 2 === 0 ? "#fff2a0" : "#e8c050";
+  const lit = Math.floor(tMs / 400) % 2 === 0;
+  const bright = lit ? "#fff2a0" : "#e8c050";
   p.poly([[cx, sy - 2], [cx + 4, sy + 4], [cx - 4, sy + 4]], bright);
   p.poly([[cx - 4, sy + 1], [cx + 4, sy + 1], [cx, sy + 6]], bright);
+  if (bloom) halos.push([halo([255, 226, 130], 10, (lit ? 0.34 : 0.22) * bloom), cx, sy + 2]);
+  addHalos(p, halos);
 }
 
 /** 러그 위 고양이 (산타 모자 선택) */
@@ -584,6 +626,15 @@ export function lightMaps(tod: TimeOfDay, xmas: boolean, mask: HTMLCanvasElement
   gp.light(LOUNGE_LIGHTS.fire.x, LOUNGE_LIGHTS.fire.y + 6, 110, [255, 140, 60], 0.28 * (night ? 1 : 0.45), 0.6);
   gp.light(LOUNGE_LIGHTS.lamp.x, LOUNGE_LIGHTS.lamp.y + 24, 64, [255, 200, 130], 0.2 * (night ? 1 : 0.4), 0.8);
   for (const l of LOUNGE_LIGHTS.pendants) gp.light(l.x, l.y + 30, 40, [255, 210, 150], 0.18 * (night ? 1 : 0.4), 0.8);
+
+  // 빛 번짐 (움직이지 않는 불빛): 스탠드 갓 아래, 라운지 스탠드·펜던트, 촛불, 벽난로 불꽃
+  const bl = BLOOM[tod];
+  const warm: [number, number, number] = [255, 232, 170];
+  for (const l of LAMPS) gp.light(l.x, l.y - 14, 17, warm, 0.3 * bl, 0.42);
+  gp.light(LOUNGE_LIGHTS.lamp.x, LOUNGE_LIGHTS.lamp.y + 9, 13, warm, 0.3 * bl, 0.5);
+  for (const l of LOUNGE_LIGHTS.pendants) gp.light(l.x, l.y, 9, warm, 0.3 * bl, 0.6);
+  for (const x of [FIRE.x - 1, FIRE.x + FIRE.w]) gp.light(x, 25, 5, [255, 214, 130], 0.34 * bl);
+  gp.light(FIRE.x + FIRE.w / 2, 90, FIRE.w / 2 - 4, [255, 170, 80], 0.2 * bl, 0.45);
 
   const maps = { dark, glow };
   mapCache.set(key, maps);

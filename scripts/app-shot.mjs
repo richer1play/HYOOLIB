@@ -140,8 +140,10 @@ async function run(name, contextOptions, query = "") {
   await page.waitForFunction(() => !document.getElementById("sheet-body").textContent.includes("불러오는 중"), null, { timeout: 10000 });
   const standInfo = await page.evaluate(() => {
     const b = document.getElementById("sheet-body");
-    const ad = b.querySelector(".ad");
+    const ad = b.querySelector(".ad:not(.ad-example)");
+    const ex = b.querySelector(".ad-example");
     return {
+      example: ex ? { tag: ex.querySelector(".ad-tag")?.textContent, link: !!ex.querySelector("a") } : null,
       tabs: [...b.querySelectorAll(".seg button")].map((x) => x.textContent).join("·"),
       rows: b.querySelectorAll(".stand-list li").length,
       source: b.querySelector(".stand-source")?.textContent ?? "",
@@ -167,6 +169,9 @@ async function run(name, contextOptions, query = "") {
   if (query.includes("ads=sample") && (standInfo.ad?.first !== "광고" || !standInfo.ad.rel.includes("sponsored"))) {
     problems.push(`[${name}] 광고 표시·rel: ${JSON.stringify(standInfo.ad)}`);
   }
+  // 광고가 없는 자리에만 '광고 예시' 한 칸 (링크 없음)
+  const exampleOk = (hasAd, ex) => (hasAd ? !ex : ex?.tag === "광고 예시" && !ex.link);
+  if (!exampleOk(!!standInfo.ad, standInfo.example)) problems.push(`[${name}] 신간 매대 광고 예시: ${JSON.stringify(standInfo)}`);
 
   // 개발 서버에는 열람실 서버가 없으니, 연결을 포기하고 "혼자"(혼자 보는 중)로 바뀌어야 한다
   if (!SITE) {
@@ -305,17 +310,27 @@ async function run(name, contextOptions, query = "") {
   await tapWorld(615, 60);
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "라운지 바", null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b2-bar.png` });
-  const barAd = await page.evaluate(() => document.querySelector("#sheet-body .ad .ad-tag")?.textContent ?? null);
+  const barAd = await page.evaluate(() => document.querySelector("#sheet-body .ad:not(.ad-example) .ad-tag")?.textContent ?? null);
+  const barEx = await page.evaluate(() => {
+    const ex = document.querySelector("#sheet-body .ad-example");
+    return ex ? { tag: ex.querySelector(".ad-tag")?.textContent, link: !!ex.querySelector("a") } : null;
+  });
+  if (!exampleOk(!!barAd, barEx)) problems.push(`[${name}] 라운지 바 광고 예시: ${JSON.stringify({ barAd, barEx })}`);
   await page.click("#bar-tea");
   await page.waitForFunction(() => /한 잔을 받았어요/.test(document.getElementById("toast").textContent), null, { timeout: 3000 });
-  const bar = `${barAd ? "광고 칸 + " : ""}${await page.textContent("#toast")}`;
+  const bar = `${barAd ? "광고 칸 + " : barEx ? "광고 예시 + " : ""}${await page.textContent("#toast")}`;
   if (query.includes("ads=sample") && !bar.startsWith("광고 칸 + 광고 ·")) problems.push(`[${name}] 바 광고 표시: ${bar}`);
 
   // 10-2-2) 독서 소품 진열대 → 광고 문의 (빈칸 검사 → 보내기) → 개인정보 처리방침
   await walkToSee(368, 150);
   await tapWorld(368, 150);
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "독서 소품 진열대", null, { timeout: 10000 });
-  const goods = await page.evaluate(() => `광고 ${document.querySelectorAll("#sheet-body .ad").length}칸`);
+  const goodsInfo = await page.evaluate(() => {
+    const ex = document.querySelector("#sheet-body .ad-example");
+    return { n: document.querySelectorAll("#sheet-body .ad:not(.ad-example)").length, ex: ex ? { tag: ex.querySelector(".ad-tag")?.textContent, link: !!ex.querySelector("a") } : null };
+  });
+  if (!exampleOk(goodsInfo.n > 0, goodsInfo.ex)) problems.push(`[${name}] 소품 진열대 광고 예시: ${JSON.stringify(goodsInfo)}`);
+  const goods = `광고 ${goodsInfo.n}칸${goodsInfo.ex ? " · 예시 1칸" : ""}`;
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b3-goods.png` });
   await page.click("#sheet-body .ad-invite button");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "광고 문의");
@@ -399,7 +414,7 @@ async function run(name, contextOptions, query = "") {
   }
   Object.assign(reading, {
     copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together,
-    stand: standInfo.fallback ? "대출 순위 없음 → 서가 추천" : `${standInfo.rows}권 · 광고 ${standInfo.ad ? 1 : 0}`,
+    stand: standInfo.fallback ? "대출 순위 없음 → 서가 추천" : `${standInfo.rows}권 · 광고 ${standInfo.ad ? 1 : 0}${standInfo.example ? " · 예시 1" : ""}`,
     bar, goods, adask,
   });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));

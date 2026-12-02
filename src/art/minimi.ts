@@ -11,7 +11,7 @@
 import { sym, sprite, bake, type Palette, type Sprite } from "./pixel";
 import { C } from "./palette";
 
-export type HairStyle = "bob" | "buns" | "beanie";
+export type HairStyle = "bob" | "buns" | "beanie" | "short" | "long" | "band";
 export type Pose = "front" | "back" | "side" | "sit" | "sitBack";
 
 // ── 머리 윗부분 (0~7줄) ─────────────────────────────
@@ -37,6 +37,9 @@ const TOP: Record<HairStyle, string[]> = {
     sym("ohhhhhhh"),
     sym("ohHhhhhh"),
   ],
+  short: [] as string[], // 아래에서 단발 모양을 빌려 씀 (예전 16px 그림은 시안 보드에만)
+  long: [] as string[],
+  band: [] as string[],
   beanie: [
     sym("......oo"),
     sym(".....oqq"),
@@ -48,6 +51,11 @@ const TOP: Record<HairStyle, string[]> = {
     sym("oTtTtTtT"),
   ],
 };
+
+// 새 머리 모양(짧은·긴·머리띠)은 예전 16px 그림(시안 보드용)에서 단발 윗부분을 빌려 쓴다. 방 안·열람증은 HD(art/hd/chars.ts)
+TOP.short = TOP.bob;
+TOP.long = TOP.bob;
+TOP.band = TOP.bob;
 
 // ── 얼굴 (8~12줄) ───────────────────────────────────
 
@@ -83,12 +91,18 @@ const CHIN_FRONT: Record<HairStyle, string[]> = {
   bob: [sym("ohhsssss"), sym(".ohooooo"), sym("..oocckk")],
   buns: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
   beanie: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
+  short: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
+  long: [sym("ohhsssss"), sym(".ohooooo"), sym("..oocckk")],
+  band: [sym(".oosssss"), sym("..oooooo"), sym("...occkk")],
 };
 
 const CHIN_BACK: Record<HairStyle, string[]> = {
   bob: [sym("ohhhhhhh"), sym(".ohHHHHH"), sym("..oocccc")],
   buns: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
   beanie: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
+  short: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
+  long: [sym("ohhhhhhh"), sym(".ohHHHHH"), sym("..oocccc")],
+  band: [sym(".ohhhhhh"), sym("..oHHHHH"), sym("...occcc")],
 };
 
 const TORSO = [
@@ -120,6 +134,9 @@ const SIDE_CHIN: Record<HairStyle, string[]> = {
   bob: ["ohhhhhhh" + "ssssss" + "o.", ".ohhHHHH" + "oooooo" + ".."],
   buns: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
   beanie: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
+  short: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
+  long: ["ohhhhhhh" + "ssssss" + "o.", ".ohhHHHH" + "oooooo" + ".."],
+  band: [".ohhhhhh" + "ssssss" + "o.", "..oHHHHH" + "oooooo" + ".."],
 };
 
 const SIDE_TORSO = [
@@ -272,6 +289,9 @@ export const STYLES: { id: HairStyle; label: string }[] = [
   { id: "bob", label: "단발" },
   { id: "buns", label: "똥머리" },
   { id: "beanie", label: "비니" },
+  { id: "short", label: "짧은 머리" },
+  { id: "long", label: "긴 머리" },
+  { id: "band", label: "머리띠" },
 ];
 
 export const HAIR_COLORS: { label: string; c: [string, string, string] }[] = [
@@ -280,6 +300,9 @@ export const HAIR_COLORS: { label: string; c: [string, string, string] }[] = [
   { label: "꿀색", c: ["#d9a35b", "#b47f3e", "#f0c27a"] },
   { label: "라벤더", c: ["#a99bd6", "#8577b8", "#c9bfea"] },
   { label: "벚꽃", c: ["#e8a3b0", "#c98090", "#f6c6cf"] },
+  { label: "와인", c: ["#8e3a4a", "#6c2a38", "#b45a6a"] },
+  { label: "잿빛", c: ["#8c8c9c", "#6c6c7c", "#b4b4c4"] },
+  { label: "민트", c: ["#6fb0a0", "#4f8c7e", "#9cd4c4"] },
 ];
 
 export const CLOTH_COLORS: { label: string; c: [string, string]; hat: [string, string]; book: string; need?: number }[] = [
@@ -293,6 +316,10 @@ export const CLOTH_COLORS: { label: string; c: [string, string]; hat: [string, s
   { label: "단풍", c: ["#c8643a", "#a44e2c"], hat: ["#f0c27a", "#c99a50"], book: "#3f6e52", need: 3 },
   { label: "별밤", c: ["#2e3a6a", "#222b50"], hat: ["#ffd98c", "#d9b060"], book: "#c99a3c", need: 7 },
   { label: "사서 조끼", c: ["#5e3c2c", "#47291d"], hat: ["#e8dcc0", "#c8b890"], book: "#b4544a", need: 14 },
+  // 2026-12-02 추가 (번호가 바뀌지 않게 뒤에 붙임: 이미 고른 사람의 옷이 달라지지 않도록)
+  { label: "하늘", c: ["#8fb8de", "#6f98be"], hat: ["#4f5f94", "#3c4975"], book: "#b4544a" },
+  { label: "코코아", c: ["#8a6450", "#6e4e3e"], hat: ["#e7a6a6", "#c98585"], book: "#5e8c6a" },
+  { label: "올리브", c: ["#8a9a5a", "#6e7c46"], hat: ["#d9a94a", "#b88a35"], book: "#4f5f94" },
 ];
 
 export interface Look {

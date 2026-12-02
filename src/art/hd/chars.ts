@@ -1,4 +1,4 @@
-// HD 미니미 (26x32). 머리 3종(단발·똥머리·비니) × 자세 5종 × 걸음 3프레임.
+// HD 미니미 (26x32). 머리 6종(단발·똥머리·비니·짧은 머리·긴 머리·머리띠) × 자세 5종 × 걸음 3프레임.
 // 색은 art/minimi.ts 의 Variant(꾸미기 결과)를 그대로 쓴다. 한 번 그린 것은 캐시.
 
 import { Px, canvas } from "./px";
@@ -27,6 +27,11 @@ const CY = 12; // 머리 가운데
 
 type V = Variant;
 
+/** 머리 모양별 옆머리 길이: 앞모습 옆머리, 뒷모습 아래 끝, 옆모습 뒷머리 */
+const FRONT_SIDE: Record<string, number> = { bob: 8, long: 13, short: 2 };
+const BACK_LOW: Record<string, number> = { bob: 9, long: 14, short: 4 };
+const SIDE_LOW: Record<string, number> = { bob: 7, long: 12, short: 1 };
+
 function hairCap(p: Px, v: V, rows: number) {
   // 머리 윗부분 (뚜껑): CY-9 ~ CY-9+rows
   for (let dy = -9; dy < -9 + rows; dy++) {
@@ -45,12 +50,43 @@ function extras(p: Px, v: V, side: boolean) {
     }
   }
   if (v.style === "beanie" && v.hat) {
+    // 뜨개 몸통 + 접은 단(그림자색, 줄무늬) + 옆·아래 외곽선. 예전엔 접은 단이 크림색이라
+    // 열람증 바탕색과 같아져 모자와 머리 사이가 비어 보였다.
     for (let dy = -11; dy <= -4; dy++) {
       const half = Math.round(11 * Math.sqrt(Math.max(0, 1 - ((dy + 3) * (dy + 3)) / 81)));
-      p.hline(CX - half, CY + dy, half * 2 + 1, dy === -4 ? "#efe3c8" : dy === -11 ? OUT : v.hat[0]);
+      const y = CY + dy;
+      if (dy === -11) {
+        p.hline(CX - half, y, half * 2 + 1, OUT);
+        continue;
+      }
+      p.hline(CX - half, y, half * 2 + 1, dy >= -5 ? v.hat[1] : v.hat[0]);
+      p.px(CX - half, y, OUT);
+      p.px(CX + half, y, OUT);
     }
-    for (let x = CX - 8; x <= CX + 8; x += 2) p.vline(x, CY - 9, 4, v.hat[1]);
-    p.ellipse(CX + (side ? -2 : 0), CY - 12, 2, 1, "#f4ecdc");
+    for (let x = CX - 8; x <= CX + 8; x += 2) p.vline(x, CY - 9, 3, v.hat[1]);
+    for (let x = CX - 9; x <= CX + 9; x += 2) p.vline(x, CY - 5, 2, v.hat[0]);
+    p.hline(CX - 10, CY - 3, 21, OUT);
+    // 방울: 외곽선 + 모자 그림자색 + 작은 하이라이트 (밝은 바탕에서도 보이게)
+    const bx = CX + (side ? -2 : 0);
+    p.hline(bx - 1, CY - 12, 3, OUT);
+    p.px(bx - 2, CY - 11, OUT);
+    p.px(bx + 2, CY - 11, OUT);
+    p.hline(bx - 1, CY - 11, 3, v.hat[1]);
+    p.px(bx - 1, CY - 12, v.hat[0]);
+  }
+  if (v.style === "band" && v.hat) {
+    // 머리띠: 정수리를 가로지르는 띠 + 리본 (앞에서 오른쪽, 뒤·옆에서는 반대쪽)
+    for (const [dy, c] of [[-6, v.hat[0]], [-5, v.hat[1]]] as const) {
+      const half = Math.round(10 * Math.sqrt(Math.max(0, 1 - (dy * dy) / 90)));
+      p.hline(CX - half + 1, CY + dy, half * 2 - 1, c);
+    }
+    // 리본 (7x4): 양쪽 고리 + 가운데 매듭
+    const rx = side ? CX - 5 : CX + 5;
+    const ry = CY - 10;
+    const BOW = ["oo...oo", "occkcco", "ocokoco", "oo...oo"];
+    BOW.forEach((row, r) =>
+      [...row].forEach((ch, i) => ch !== "." && p.px(rx - 3 + i, ry + r, ch === "o" ? OUT : ch === "k" ? v.hat![1] : v.hat![0])),
+    );
   }
 }
 
@@ -62,19 +98,30 @@ function headFront(p: Px, v: V, eyes: "open" | "down") {
   // 앞머리 끝 지그재그
   for (let x = CX - 9; x <= CX + 9; x++) {
     const k = (x - CX + 20) % 4;
-    const len = k === 0 ? 3 : k === 3 ? 2 : 1;
+    // 짧은 머리는 앞머리도 짧게
+    const len = v.style === "short" ? (k === 0 ? 2 : 1) : k === 0 ? 3 : k === 3 ? 2 : 1;
     p.vline(x, CY - 1, len, v.hair[0]);
     p.px(x, CY - 1 + len, v.hair[1]);
   }
-  // 옆머리 (단발은 길게)
-  const side = v.style === "bob" ? 8 : 4;
+  // 옆머리 (단발은 턱까지, 긴 머리는 어깨 아래까지, 짧은 머리는 귀 위까지)
+  const side = FRONT_SIDE[v.style] ?? 4;
   p.rect(CX - 10, CY - 2, 2, side, v.hair[0]);
   p.rect(CX + 9, CY - 2, 2, side, v.hair[0]);
-  p.vline(CX - 8, CY, side - 2, v.hair[1]);
-  p.vline(CX + 8, CY, side - 2, v.hair[1]);
-  if (v.style === "bob") {
-    p.px(CX - 10, CY - 2 + side, OUT);
-    p.px(CX + 10, CY - 2 + side, OUT);
+  if (side > 2) {
+    p.vline(CX - 8, CY, side - 2, v.hair[1]);
+    p.vline(CX + 8, CY, side - 2, v.hair[1]);
+  }
+  if (v.style === "long") {
+    // 어깨 위로 흘러내린 머리: 바깥쪽 한 줄 더 + 외곽선
+    p.rect(CX - 11, CY + 3, 1, side - 5, v.hair[0]);
+    p.rect(CX + 11, CY + 3, 1, side - 5, v.hair[0]);
+    p.vline(CX - 12, CY + 3, side - 5, OUT);
+    p.vline(CX + 12, CY + 3, side - 5, OUT);
+    p.vline(CX - 10, CY + 4, side - 7, v.hair[2]);
+  }
+  if (v.style === "bob" || v.style === "long") {
+    p.hline(CX - (v.style === "long" ? 11 : 10), CY - 2 + side, v.style === "long" ? 3 : 1, OUT);
+    p.hline(CX + 9, CY - 2 + side, v.style === "long" ? 3 : 2, OUT);
   }
   // 윤기
   p.hline(CX - 5, CY - 7, 4, v.hair[2]);
@@ -101,8 +148,12 @@ function headFront(p: Px, v: V, eyes: "open" | "down") {
 function headBack(p: Px, v: V) {
   p.ellipse(CX, CY, 10, 9, OUT);
   p.ellipse(CX, CY, 9, 8, v.hair[0]);
-  const low = v.style === "bob" ? 9 : 6;
+  const low = BACK_LOW[v.style] ?? 6;
   p.rect(CX - 9, CY + 2, 19, low - 2, v.hair[0]);
+  if (v.style === "long") {
+    p.vline(CX - 10, CY + 2, low - 2, OUT);
+    p.vline(CX + 10, CY + 2, low - 2, OUT);
+  }
   p.hline(CX - 8, CY + low, 17, OUT);
   p.hline(CX - 5, CY - 6, 5, v.hair[2]);
   for (const dx of [-5, -1, 3, 7]) p.vline(CX + dx, CY - 1, 7, v.hair[1]);
@@ -114,13 +165,20 @@ function headSide(p: Px, v: V) {
   p.ellipse(CX, CY, 9, 8, SKIN);
   p.hline(CX - 2, CY + 7, 9, SKIN_S);
   hairCap(p, v, 9);
-  // 뒤쪽(왼쪽) 머리: 단발은 턱까지
-  const low = v.style === "bob" ? 7 : 3;
+  // 뒤쪽(왼쪽) 머리: 단발은 턱까지, 긴 머리는 어깨 아래까지
+  const low = SIDE_LOW[v.style] ?? 3;
   for (let y = CY - 1; y <= CY + low; y++) {
     const half = Math.round(9 * Math.sqrt(Math.max(0, 1 - ((y - CY) * (y - CY)) / 81)));
     p.hline(CX - half, y, half + 2, v.hair[0]);
   }
-  p.vline(CX + 1, CY, low, v.hair[1]);
+  p.vline(CX + 1, CY, Math.min(low, 7), v.hair[1]);
+  if (v.style === "long") {
+    // 등 뒤로 흘러내린 머리 (머리 둥근 선 아래로 넓게 이어서)
+    for (let y = CY + 6; y <= CY + low; y++) p.hline(CX - 8, y, 9, v.hair[0]);
+    p.vline(CX - 9, CY + 6, low - 5, OUT);
+    p.hline(CX - 8, CY + low + 1, 9, OUT);
+    p.vline(CX - 5, CY + 7, low - 7, v.hair[1]);
+  }
   // 앞머리 (오른쪽 위)
   for (let x = CX + 2; x <= CX + 9; x++) p.vline(x, CY - 1, (x % 3) + 1, v.hair[0]);
   p.hline(CX - 4, CY - 7, 4, v.hair[2]);

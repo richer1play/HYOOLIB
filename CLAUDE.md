@@ -27,7 +27,7 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
 src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR)
 src/ads.ts              광고 자리 (신간 매대·라운지 바·독서 소품). 계약한 광고를 ADS 에 기간과 함께 한 줄씩 → 푸시
-src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미, room 열람실·조명 지도, lounge 라운지·칸막이·문)
+src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미 머리 6종, room 열람실·조명 지도, lounge 라운지·칸막이·문)
 src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, icons, room) — 입장 초상·아이콘에 사용
   stamps.ts             열람 도장 (고양이 발바닥·꽃·하트, 날마다 돌아가며)
   sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)

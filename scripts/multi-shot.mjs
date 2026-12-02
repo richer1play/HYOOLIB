@@ -67,7 +67,9 @@ if (!SITE) {
   const persist = mkdtempSync(join(tmpdir(), "hyoolib-multi-"));
   server = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--var", "FEEDBACK_KEY:test-key", "--var", "PER_WHO:100",
     "--var", "RESEND_API_KEY:test-resend", "--var", "FEEDBACK_TO:owner@example.test", "--var", `RESEND_URL:http://127.0.0.1:${MAIL_PORT}/emails`,
-    "--var", "LIBRARY_KEY:test-lib-key", "--var", `LIBRARY_API:http://127.0.0.1:${LIB_PORT}`], {
+    "--var", "LIBRARY_KEY:test-lib-key", "--var", `LIBRARY_API:http://127.0.0.1:${LIB_PORT}`,
+    // 의견함 빈도 제한을 시험에서 빨리 보려고: 다시 보내기 2초, 한 곳에서 하루 3건 (실제: 30초, 5건)
+    "--var", "FEEDBACK_GAP_SEC:2", "--var", "FEEDBACK_PER_WHO:3"], {
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdio: "ignore",
     detached: true,
@@ -96,7 +98,7 @@ async function enter(name, options, query = "") {
   page.on("pageerror", (e) => !String(e).includes("시험 오류") && problems.push(`[${name}] ${e}`));
   // 의견 보내기 빈도 제한 시험의 429 는 일부러 낸 것이라 빼고 본다
   page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
-  page.on("response", (r) => r.status() >= 400 && !(r.status() === 429 && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
+  page.on("response", (r) => r.status() >= 400 && !([409, 429].includes(r.status()) && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
   await page.goto(BASE + "/" + query);
   await page.evaluate(() => document.fonts.ready);
   await page.click("#enter");
@@ -233,6 +235,8 @@ if (!SITE) {
   globalThis.fb1At = Date.now();
   const fb2 = await fbPost(A.page, "두 번째");
   ok(fb1.ok && fb2.reason === "slow", `의견 저장, 바로 또 보내면 잠깐 기다리게 함 (${fb1.reason}, ${fb2.reason})`);
+  const fbDup = await fbPost(A.page, "  시험 의견: 라운지 좋아요   <B>굵게</b> ");
+  ok(fbDup.reason === "dup", `같은 글(공백·대소문자만 다름)을 또 보내면 거절 (${fbDup.reason})`);
   // 의견함: 비밀값은 양식으로만 → 쿠키. 주소(?key=)로 온 비밀값은 받지 않고 지운 주소로 보냄 (기록에 남지 않게)
   const form = (key) =>
     fetch(`${BASE}/feedback`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ key }) });
@@ -364,7 +368,7 @@ if (!SITE) {
   const noContact = (
     await fetch(`${BASE}/api/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "광고 문의", text: "[독서 소품] 시험 공방\n\n연락처 없이" }) })
   ).status;
-  const wait = 31_000 - (Date.now() - globalThis.fb1At);
+  const wait = 2_100 - (Date.now() - globalThis.fb1At);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   const okStatus = await post({ kind: "광고 문의", text: "[독서 소품] 시험 공방\n\n책갈피를 한 달 소개하고 싶어요.", contact: "ad@example.test" });
   const box = await (await fetch(`${BASE}/feedback`, { headers: { Cookie: globalThis.fbCookie } })).text();
@@ -372,6 +376,12 @@ if (!SITE) {
   ok(box.includes("광고 문의") && box.includes("ad@example.test") && box.includes("180일"), "의견함에 광고 문의가 연락처와 함께 보임 (180일 뒤 지움 안내, 비밀값 잠금 중에도 쿠키로 열림)");
   for (let i = 0; i < 20 && mails.length < 2; i++) await new Promise((r) => setTimeout(r, 250));
   ok(mails[1]?.body.subject.includes("광고 문의") && mails[1]?.body.text.includes("연락처: ad@example.test"), `광고 문의도 운영자 메일로 (제목: ${mails[1]?.body.subject})`);
+  // 한 곳에서 하루 N건까지 (시험: 3건 = 의견 1 + 광고 문의 1 + 의견 1 → 4번째는 거절)
+  await new Promise((r) => setTimeout(r, 2_100));
+  const third = await fbPost(A.page, "세 번째 의견");
+  await new Promise((r) => setTimeout(r, 2_100));
+  const fourth = await fbPost(A.page, "네 번째 의견");
+  ok(third.ok && fourth.reason === "mine", `한 곳에서 하루 한도를 넘기면 거절 (${third.reason}, ${fourth.reason})`);
 }
 
 // 운영자 통계: 쿠키 없으면 의견함(로그인)으로, 있으면 가설 판정·날짜별 숫자·후원 기록·CSV

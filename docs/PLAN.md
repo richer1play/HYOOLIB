@@ -276,3 +276,11 @@
   공개 직전 코드 백업 브랜치 backup/2026-12-02-prelaunch. 자세한 순서는 docs/OPERATIONS.md.
 - 남은 위험·권고: 무료 한도를 일부러 다 쓰는 공격(하루 동안 "혼자 보는 중"), 계정 탈취 → GitHub·Cloudflare·카카오 2단계 인증.
 
+## 14단계: 점검 통과 후 배포 · 의견함 장난 막기 (2026-12-02)
+
+- 배포: main 푸시 → GitHub Actions(.github/workflows/test-then-deploy.yml) 점검 → 통과하면 deploy 브랜치 → Cloudflare 는 deploy 만 배포.
+  Cloudflare 설정(분기 제어: 프로덕션 분기 deploy, 미리보기 빌드 끔)은 운영자가 대시보드에서.
+- 의견함: 한 곳 하루 5건, 같은 글 반복 거절, 의견 300·광고 문의 100 한도 따로, 메일 하루 100통. 시험에서는 --var FEEDBACK_GAP_SEC·FEEDBACK_PER_WHO 로 빠르게.
+- 남은 위험(무료 한도 고갈 공격)은 그대로: 화면은 열리고 "혼자 보는 중", 오전 9시 초기화. 이용자가 늘면 내 도메인 + 무료 WAF 속도 제한 규칙(10초 단위 1개)
+  + workers.dev 끄기, 또는 Workers 유료($5/월)를 검토.
+

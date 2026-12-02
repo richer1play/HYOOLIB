@@ -82,7 +82,8 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
   - `LIBRARY_KEY` (설정됨, 정보나루 승인 대기 2026-12-02): 도서관 정보나루 인증키. 넣으면 신간 매대에 신간·베스트·스테디(도서관 대출 순위)가 하루 한 번 채워짐
   - `RESEND_API_KEY`, `FEEDBACK_TO` (선택, 지금은 안 씀): 넣으면 의견이 오면 바로 메일로
   - 로컬 시험은 `--var` 로: shot:multi 가 가짜 메일 서버로 메일 내용까지 확인한다.
-- 보안: 같은 곳(공인 주소)에서 한 열람실에 4명까지(`PER_WHO`, 시험할 땐 `--var PER_WHO:100`). 정적 파일 헤더는 public/_headers,
+- 보안: 같은 곳(공인 주소)에서 한 열람실에 4명까지(`PER_WHO`, 시험할 땐 `--var PER_WHO:100`).
+  의견함: 한 곳 30초에 한 번·하루 5건, 같은 글 거절, 의견 300·광고 문의 100 따로 (시험: `--var FEEDBACK_GAP_SEC:2 --var FEEDBACK_PER_WHO:3`). 정적 파일 헤더는 public/_headers,
   Worker 가 만드는 응답 헤더는 worker/index.ts. 실제 사이트 점검(SITE_URL)은 의견을 보내지 않는다.
 - **비상 대응은 docs/OPERATIONS.md**: 코드 되돌리기(대시보드 롤백, 최근 100개 버전), 데이터 시점 복구(`/feedback/restore`, 30일),
   백업 내려받기(`/feedback/backup` JSON·CSV, 개인정보 없음). 큰 변경 전 지금 코드를 `backup/날짜-이름` 브랜치로 푸시 (이 환경은 태그 푸시가 막힘).

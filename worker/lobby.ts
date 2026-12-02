@@ -23,8 +23,17 @@ const STAND_FRESH_MS = 20 * 3600_000; // 이보다 오래되면 새로 받음
 const STAND_RETRY_MS = 30 * 60_000; // 실패하면 이만큼 뒤에 다시
 const fbKey = (t: number) => `fb:${String(t).padStart(15, "0")}`;
 const FEEDBACK_KEEP = 1000; // 가장 최근 의견만 남김
-const FEEDBACK_PER_DAY = 100; // 하루에 받는 의견 수 (메일 무료 한도와 같게, 넘치면 장난으로 봄)
-const FEEDBACK_GAP_MS = 30_000; // 한 사람이 다시 보내려면
+// 장난으로 의견함을 채우지 못하게 (docs/OPERATIONS.md 6)
+const FEEDBACK_PER_DAY = 300; // 의견: 하루 전체
+const ADASK_PER_DAY = 100; // 광고 문의: 하루 전체 (의견과 따로 → 장난 의견에 광고 문의가 막히지 않게)
+const PER_WHO_DAY = 5; // 한 곳(주소 요약)에서 하루에 (의견 + 광고 문의). 시험할 땐 변수 FEEDBACK_PER_WHO
+const FEEDBACK_GAP_MS = 30_000; // 한 곳에서 다시 보내려면 (시험할 땐 변수 FEEDBACK_GAP_SEC)
+const MAIL_PER_DAY = 100; // 운영자 메일 (Resend 무료 한도, 메일을 켰을 때만)
+
+/** 같은 글인지 볼 때: 공백·대소문자 무시 */
+const sameText = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+
+export type FeedbackResult = "ok" | "slow" | "full" | "mine" | "dup";
 
 /** 이 시간 넘게 소식이 없으면 빈 열람실로 본다 (열람실은 10분마다 알려 옴) */
 const STALE_MS = 25 * 60_000;
@@ -34,8 +43,10 @@ const kstDate = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0,
 export class Lobby extends DurableObject<Env> {
   private rooms: Record<string, { count: number; at: number }> = {};
   private day: DayStats = emptyDay(kstDate());
-  private recent = new Map<string, number>(); // 보낸 사람(주소 요약) → 마지막으로 보낸 시각 (메모리만)
-  private fbDay = { date: "", n: 0 };
+  private recent = new Map<string, number>(); // 보낸 곳(주소 요약) → 마지막으로 보낸 시각 (메모리만)
+  private whoDay = new Map<string, number>(); // 보낸 곳 → 오늘 보낸 수 (메모리만, 날짜가 바뀌면 비움)
+  private seen = new Set<string>(); // 오늘 받은 글 (같은 글 반복 거절, 메모리만)
+  private fbDay = { date: "", fb: 0, ad: 0, mail: 0 }; // 오늘 받은 수 (저장해 둠: 배포로 다시 시작해도 한도 유지)
   private stand: StandData | null = null;
   private standTried = 0;
   private standStatus: StandStatus | null = null;
@@ -51,6 +62,8 @@ export class Lobby extends DurableObject<Env> {
       if (old && old.date !== today && !(await ctx.storage.get(`d:${old.date}`))) await ctx.storage.put(`d:${old.date}`, fillDay(old));
       this.stand = (await ctx.storage.get<StandData>("stand")) ?? null;
       this.standStatus = (await ctx.storage.get<StandStatus>("standStatus")) ?? null;
+      const fbDay = await ctx.storage.get<typeof this.fbDay>("fbDay");
+      if (fbDay?.date === today && typeof fbDay.fb === "number") this.fbDay = fbDay;
     });
   }
 
@@ -178,29 +191,51 @@ export class Lobby extends DurableObject<Env> {
     return true;
   }
 
-  /** 의견 저장. who: 보낸 곳을 알아볼 수 없게 줄인 값 (빈도 제한에만 쓰고 저장하지 않음) */
-  async addFeedback(f: FeedbackIn, who: string): Promise<"ok" | "slow" | "full"> {
+  /**
+   * 의견·광고 문의 저장. who: 보낸 곳을 알아볼 수 없게 줄인 값 (빈도 제한에만 쓰고 저장하지 않음).
+   * 거절 이유: dup 같은 글 반복 · slow 30초 안에 또 · mine 한 곳에서 하루 5건 넘게 · full 하루 전체 한도 (의견·광고 문의 따로)
+   * mail: 운영자 메일을 보내도 되는지 (하루 100통까지)
+   */
+  async addFeedback(f: FeedbackIn, who: string): Promise<{ r: FeedbackResult; mail: boolean }> {
     const now = Date.now();
-    if (now - (this.recent.get(who) ?? 0) < FEEDBACK_GAP_MS) return "slow";
+    const env = this.env as { FEEDBACK_GAP_SEC?: string; FEEDBACK_PER_WHO?: string };
+    const gap = Number(env.FEEDBACK_GAP_SEC) * 1000 || FEEDBACK_GAP_MS;
+    const perWho = Number(env.FEEDBACK_PER_WHO) || PER_WHO_DAY;
     const d = kstDate();
-    if (this.fbDay.date !== d) this.fbDay = { date: d, n: 0 };
-    if (this.fbDay.n >= FEEDBACK_PER_DAY) return "full";
-    this.fbDay.n++;
+    if (this.fbDay.date !== d) {
+      this.fbDay = { date: d, fb: 0, ad: 0, mail: 0 };
+      this.whoDay.clear();
+      this.seen.clear();
+    }
+    const sig = `${f.kind ?? ""}|${sameText(f.text)}`;
+    if (this.seen.has(sig)) return { r: "dup", mail: false };
+    if (now - (this.recent.get(who) ?? 0) < gap) return { r: "slow", mail: false };
+    if ((this.whoDay.get(who) ?? 0) >= perWho) return { r: "mine", mail: false };
+    const ad = f.kind === AD_INQUIRY;
+    if (ad ? this.fbDay.ad >= ADASK_PER_DAY : this.fbDay.fb >= FEEDBACK_PER_DAY) return { r: "full", mail: false };
+    if (ad) this.fbDay.ad++;
+    else this.fbDay.fb++;
+    const mail = this.fbDay.mail < MAIL_PER_DAY;
+    if (mail) this.fbDay.mail++;
     this.recent.set(who, now);
-    if (this.recent.size > 2000) this.recent.clear();
+    this.whoDay.set(who, (this.whoDay.get(who) ?? 0) + 1);
+    this.seen.add(sig);
+    if (this.recent.size > 5000) this.recent.clear();
+    if (this.whoDay.size > 5000) this.whoDay.clear();
+    if (this.seen.size > 2000) this.seen.clear();
     const item: Feedback = { at: now, kind: f.kind, text: f.text, ...(f.contact ? { contact: f.contact } : {}) };
     await this.ctx.storage.put(`${fbKey(now)}:${crypto.randomUUID().slice(0, 6)}`, item);
-    if (f.kind === AD_INQUIRY) this.today().adask++;
+    if (ad) this.today().adask++;
     else this.today().fb++;
-    await this.saveDay();
-    if (this.fbDay.n % 20 === 1) {
+    await this.saveDay({ fbDay: this.fbDay });
+    if ((this.fbDay.fb + this.fbDay.ad) % 20 === 1) {
       // 가끔 정리: 가장 최근 FEEDBACK_KEEP 개만, 보관 기간 지난 것은 지움
       const old = await this.ctx.storage.list({ prefix: "fb:", reverse: true });
       const keys = [...old.keys()].slice(FEEDBACK_KEEP);
       for (let i = 0; i < keys.length; i += 128) await this.ctx.storage.delete(keys.slice(i, i + 128));
       await this.purgeOld();
     }
-    return "ok";
+    return { r: "ok", mail };
   }
 
   /** 최근 의견 (새것부터) */

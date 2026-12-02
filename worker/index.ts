@@ -200,9 +200,9 @@ export default {
       }
       const fb = parseFeedback(body);
       if (!fb) return json({ ok: false, reason: "bad" }, 400);
-      const r = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
-      if (r === "ok") ctx.waitUntil(mailFeedback(env, fb, url.host));
-      return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : 429);
+      const { r, mail } = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
+      if (r === "ok" && mail) ctx.waitUntil(mailFeedback(env, fb, url.host));
+      return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : r === "dup" ? 409 : 429);
     }
     if (url.pathname.startsWith("/feedback/")) {
       // 운영자 전용 (의견함과 같은 쿠키, Path=/feedback): 통계 · CSV · 백업 내려받기 · 시점 복구 · 나가기

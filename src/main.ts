@@ -1098,9 +1098,13 @@ async function postFeedback(payload: { kind: string | null; text: string; contac
 const sendFailText = (reason: string) =>
   reason === "slow"
     ? "조금 전에 보내 주셨어요. 30초 뒤에 다시 보내 주세요."
-    : reason === "full"
-      ? "오늘은 의견함이 가득 찼어요. 내일 다시 보내 주세요."
-      : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.";
+    : reason === "dup"
+      ? "같은 내용을 이미 받았어요. 고마워요."
+      : reason === "mine"
+        ? "오늘은 여기서 더 보낼 수 없어요. 내일 다시 보내 주세요."
+        : reason === "full"
+          ? "오늘은 의견함이 가득 찼어요. 내일 다시 보내 주세요."
+          : "지금은 보낼 수 없어요. 잠시 뒤 다시 해 주세요.";
 
 /** 광고 문의: 자리 고르기 + 업체 이름·연락처·내용 → 운영자 의견함 (180일 뒤 지움) */
 /** 광고 '보러 가기' 누름 (자리별) */

@@ -237,7 +237,7 @@ export default {
           const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
           msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
         }
-        const { days, today, stand } = await lobby.statsDays(400);
+        const { days, today, stand } = await lobby.statsDays();
         if (url.pathname.endsWith(".csv")) {
           return new Response(statsCsv(days), {
             headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },

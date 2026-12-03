@@ -405,6 +405,22 @@ if (!SITE) {
   ok(statsHtml.includes("핵심 가설") && statsHtml.includes("2건 · 8,000원 저장했어요"), "통계: 가설 판정이 보이고 후원 기록(2건·8,000원)이 저장됨");
   ok(col("발걸음") >= 2 && col("스레드") >= 1 && col("휴대폰") >= 1 && col("컴퓨터") >= 1, `통계: 발걸음 ${col("발걸음")}, 스레드 ${col("스레드")}, 휴대폰 ${col("휴대폰")}·컴퓨터 ${col("컴퓨터")}`);
   ok(col("화면 오류") === 1, `통계: 화면 오류는 페이지마다 한 번만 (${col("화면 오류")})`);
+  // 계속 누적: 오래된 날(100일 전, 화면의 60일 밖)도 CSV·월별·처음부터 누적에 남는다
+  const oldDay = new Date(Date.now() + 9 * 3600_000 - 100 * 86_400_000).toISOString().slice(0, 10);
+  const oldSaved = await (await fetch(`${BASE}/feedback/stats`, {
+    method: "POST",
+    headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ date: oldDay, n: "1", won: "3000" }),
+  })).text();
+  const csvAll = (await (await fetch(`${BASE}/feedback/stats.csv`, { headers: { Cookie: globalThis.fbCookie } })).text()).replace(/^\ufeff/, "").split("\r\n");
+  await statsShot.setContent(oldSaved);
+  await statsShot.screenshot({ path: `shots/${PREFIX}-stats-all.png`, fullPage: true });
+  const cIdx = (name) => csvAll[0].split(",").indexOf(`"${name}"`);
+  const todayRow = csvAll[1].split(",");
+  const oldRow = csvAll.find((r) => r.startsWith(`"${oldDay}"`))?.split(",");
+  ok(oldSaved.includes(`처음부터 누적 (${oldDay} ~`) && oldSaved.includes(`<td>${oldDay.slice(0, 7)}</td>`) && oldSaved.includes("후원 3건 · 11,000원") &&
+    !!oldRow && Number(todayRow[cIdx("누적 후원 금액")]) === 11000 && Number(oldRow[cIdx("누적 후원 금액")]) === 3000 && Number(todayRow[cIdx("누적 발걸음")]) >= Number(todayRow[cIdx("발걸음")]),
+    `통계 계속 누적: 100일 전(${oldDay})도 CSV·월별·처음부터 누적에 남음 (누적 후원 ${todayRow[cIdx("누적 후원 금액")]}원, 누적 발걸음 ${todayRow[cIdx("누적 발걸음")]})`);
   // 백업 내려받기: 날짜별 통계만, 의견 글·연락처(개인정보)는 없음
   const backup = await fetch(`${BASE}/feedback/backup`, { headers: { Cookie: globalThis.fbCookie } });
   const backupText = await backup.text();

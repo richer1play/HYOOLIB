@@ -13,4 +13,4 @@ export const DONATE_URL = "https://qr.kakaopay.com/Ej7p1ZjML";
  * 운영자용 메일 주소 등을 넣는다. 비어 있으면 "의견 보내기로 연락" 이라고만 나온다.
  * 저장소가 공개라서 여기 적은 값은 누구나 볼 수 있다 (화면에도 나오는 값이라 괜찮은 것만).
  */
-export const PRIVACY_CONTACT = "";
+export const PRIVACY_CONTACT = "richer1play@gmail.com";

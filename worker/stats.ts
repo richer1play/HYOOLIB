@@ -122,9 +122,37 @@ function verdicts(last7: DayStats[], last14: DayStats[]): Verdict[] {
   ];
 }
 
-const COLS: [string, (d: DayStats) => string | number][] = [
+/** 처음 기록부터 그날까지의 합 (날짜별 표·CSV 의 '누적' 칸) */
+interface Cum {
+  visits: number;
+  fresh: number;
+  minutes: number;
+  donN: number;
+  donWon: number;
+}
+
+/** days(어떤 순서든) → 날짜별 누적. 날짜 순으로 더해 간다 */
+function cumulative(days: DayStats[]): Map<string, Cum> {
+  const out = new Map<string, Cum>();
+  const c: Cum = { visits: 0, fresh: 0, minutes: 0, donN: 0, donWon: 0 };
+  for (const d of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
+    c.visits += d.visits;
+    c.fresh += d.fresh;
+    c.minutes += d.minutes;
+    c.donN += d.don?.n ?? 0;
+    c.donWon += d.don?.won ?? 0;
+    out.set(d.date, { ...c });
+  }
+  return out;
+}
+
+const NO_CUM: Cum = { visits: 0, fresh: 0, minutes: 0, donN: 0, donWon: 0 };
+
+const COLS: [string, (d: DayStats, c: Cum) => string | number][] = [
   ["날짜", (d) => d.date],
   ["발걸음", (d) => d.visits],
+  ["누적 발걸음", (_, c) => c.visits],
+  ["누적 처음", (_, c) => c.fresh],
   ["처음", (d) => d.fresh],
   ["다시", (d) => d.back],
   ["어제도", (d) => d.back1],
@@ -150,11 +178,67 @@ const COLS: [string, (d: DayStats) => string | number][] = [
   ["화면 오류", (d) => ev(d, "err")],
   ["의견", (d) => d.fb],
   ["필사 줄", (d) => d.lines],
+  ["누적 머문 시간(시간)", (_, c) => Math.round((c.minutes / 60) * 10) / 10],
+  ["누적 후원 건수", (_, c) => c.donN],
+  ["누적 후원 금액", (_, c) => c.donWon],
 ];
 
+/** 월별 합 (오래 쌓인 숫자를 한눈에). days: 아무 순서 → 최근 달부터 */
+function monthRows(days: DayStats[]) {
+  const by = new Map<string, DayStats[]>();
+  for (const d of days) by.set(d.date.slice(0, 7), [...(by.get(d.date.slice(0, 7)) ?? []), d]);
+  const cum = cumulative(days);
+  return [...by.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([m, ds]) => {
+      const visits = sum(ds, (d) => d.visits);
+      const open = ds.filter((d) => d.visits > 0).length;
+      const known = sum(ds, (d) => d.fresh + d.back);
+      const last = ds.reduce((a, d) => (d.date > a.date ? d : a));
+      return [
+        m,
+        visits,
+        open ? Math.round(visits / open) : 0,
+        sum(ds, (d) => d.fresh),
+        pct(sum(ds, (d) => d.back), known),
+        visits ? (sum(ds, (d) => d.minutes) / visits).toFixed(1) : "0",
+        pct(sum(ds, (d) => ev(d, "stay30")), visits),
+        pct(sum(ds, (d) => d.phone), sum(ds, (d) => d.phone + d.desk)),
+        Math.max(0, ...ds.map((d) => d.peak)),
+        sum(ds, (d) => d.don?.n ?? 0),
+        sum(ds, (d) => d.don?.won ?? 0).toLocaleString("ko-KR"),
+        sum(ds, (d) => d.adask),
+        sum(ds, (d) => d.fb),
+        sum(ds, (d) => d.lines),
+        (cum.get(last.date) ?? NO_CUM).visits,
+      ];
+    });
+}
+const MONTH_HEAD = ["달", "발걸음", "하루 평균(연 날)", "처음", "다시 온 비율", "평균 분", "30분+", "휴대폰", "동시 최고", "후원 건수", "후원 금액", "광고 문의", "의견", "필사 줄", "누적 발걸음"];
+
+/** 처음부터 지금까지 한 줄 요약 */
+function totalsLine(days: DayStats[], today: string): string {
+  const used = days.filter((d) => d.visits > 0 || d.don);
+  const first = used.reduce((a, d) => (d.date < a ? d.date : a), today);
+  const span = Math.round((new Date(today + "T00:00:00Z").getTime() - new Date(first + "T00:00:00Z").getTime()) / 86_400_000) + 1;
+  const visits = sum(days, (d) => d.visits);
+  const known = sum(days, (d) => d.fresh + d.back);
+  const top = days.reduce((a, d) => (d.peak > a.peak ? d : a), emptyDay(today));
+  const items = [
+    `발걸음 <b>${visits.toLocaleString("ko-KR")}</b> (연 날 하루 평균 ${Math.round(visits / (days.filter((d) => d.visits > 0).length || 1))})`,
+    `처음 온 기기 ${sum(days, (d) => d.fresh).toLocaleString("ko-KR")} · 다시 온 비율 ${pct(sum(days, (d) => d.back), known)} · 단골 발걸음 ${sum(days, (d) => d.loyal)}`,
+    `머문 시간 합 ${(sum(days, (d) => d.minutes) / 60).toFixed(1)}시간 (한 번 평균 ${visits ? (sum(days, (d) => d.minutes) / visits).toFixed(1) : 0}분)`,
+    `동시 최고 ${top.peak}명${top.peak ? ` (${top.date})` : ""}`,
+    `후원 ${sum(days, (d) => d.don?.n ?? 0)}건 · ${sum(days, (d) => d.don?.won ?? 0).toLocaleString("ko-KR")}원 · 광고 문의 ${sum(days, (d) => d.adask)}건 · 의견 ${sum(days, (d) => d.fb)}건 · 필사 ${sum(days, (d) => d.lines).toLocaleString("ko-KR")}줄`,
+  ];
+  return `<h2>처음부터 누적 (${first} ~ ${today}, ${span}일)</h2><ul><li>${items.map((x) => `<p>${x}</p>`).join("")}</li></ul>`;
+}
+
+/** 날짜별 CSV: 처음 기록부터 오늘까지 전부 (최근 날짜부터), 누적 칸 포함 */
 export function statsCsv(days: DayStats[]): string {
   const cell = (v: string | number) => (typeof v === "number" ? String(Math.round(v * 10) / 10) : `"${v.replace(/"/g, '""')}"`);
-  return "﻿" + [COLS.map(([h]) => cell(h)).join(","), ...days.map((d) => COLS.map(([, f]) => cell(f(d))).join(","))].join("\r\n");
+  const cum = cumulative(days);
+  return "﻿" + [COLS.map(([h]) => cell(h)).join(","), ...days.map((d) => COLS.map(([, f]) => cell(f(d, cum.get(d.date) ?? NO_CUM))).join(","))].join("\r\n");
 }
 
 export interface StandStatus {
@@ -180,9 +264,19 @@ export function statsPage(days: DayStats[], today: string, stand: StandStatus | 
   const cards = v
     .map((x) => `<li><p class="m">${esc(x.name)} · 기준: ${esc(x.rule)}</p><p>${mark(x.pass)} ${esc(x.value)}</p>${x.note ? `<p class="m">${esc(x.note)}</p>` : ""}</li>`)
     .join("");
+  const cum = cumulative(days);
+  const cumAt = (date: string) => {
+    // 기록이 없는 날은 그 전 날까지의 누적
+    let best = NO_CUM;
+    for (const [k, c] of cum) if (k <= date) best = c;
+    return best;
+  };
   const rows = back(60)
     .filter((d, i) => i < 14 || d.visits > 0)
-    .map((d) => `<tr>${COLS.map(([, f]) => `<td>${esc(String(f(d)))}</td>`).join("")}</tr>`)
+    .map((d) => `<tr>${COLS.map(([, f]) => `<td>${esc(String(f(d, cumAt(d.date))))}</td>`).join("")}</tr>`)
+    .join("");
+  const months = monthRows(days)
+    .map((r) => `<tr>${r.map((x) => `<td>${esc(String(x))}</td>`).join("")}</tr>`)
     .join("");
   const standLine = stand
     ? `<p class="m">신간 매대 목록(정보나루): ${new Date(stand.at + 9 * 3600_000).toISOString().slice(5, 16).replace("T", " ")} ${stand.ok ? "받음" : "실패"} · ${esc(stand.note)}</p>`
@@ -199,10 +293,12 @@ th,td{padding:4px 8px;border-bottom:1px solid #26335c;text-align:right}th{color:
 td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#141a30}
 form{display:flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:760px}input{font:inherit;padding:6px;background:#0e1224;color:#f6ecd6;border:1px solid #3a4a7a;width:9em}
 button{font:inherit;padding:6px 14px;background:#ffd98c;color:#141a30;border:0}.e{color:#8fd19e}</style>
-<h1>휴앤서관 통계</h1><p class="m">한국 날짜 기준 · 이름 없이 숫자만 · 날짜별 숫자는 계속 쌓여요 · <a href="/feedback">의견함</a> · <a href="/feedback/stats.csv">CSV 내려받기</a> · <a href="/feedback/backup">백업 내려받기</a> · <a href="/feedback/restore">비상 복구</a> · <a href="/feedback/logout">나가기</a></p>
+<h1>휴앤서관 통계</h1><p class="m">한국 날짜 기준 · 이름 없이 숫자만 · 날짜별 숫자는 지우지 않고 계속 쌓여요 (CSV·백업은 처음부터 전부) · <a href="/feedback">의견함</a> · <a href="/feedback/stats.csv">CSV 내려받기</a> · <a href="/feedback/backup">백업 내려받기</a> · <a href="/feedback/restore">비상 복구</a> · <a href="/feedback/logout">나가기</a></p>
 ${standLine}
 <h2>핵심 가설 (최근 7일, 후원·광고 문의는 14일)</h2><ul>${cards}</ul>
-<h2>날짜별</h2><div class="wrap"><table><thead><tr>${COLS.map(([h]) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+${totalsLine(days, today)}
+<h2>월별</h2><div class="wrap"><table><thead><tr>${MONTH_HEAD.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${months}</tbody></table></div>
+<h2>날짜별 (최근 60일, 전체는 CSV)</h2><div class="wrap"><table><thead><tr>${COLS.map(([h]) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
 <p class="m">발걸음: 열람실에 들어온 수(새로고침마다 하나, 다시 연결은 안 셈). 처음·다시: 그 기기 브라우저 기록으로 판단.
 유입: 주소 뒤 ?from=threads 같은 표시 → 앱 안 브라우저 → 이전 페이지 사이트 종류 순으로. 혼자 보는 중(연결 안 됨)인 사람은 세지 않아요.</p>
 <h2>후원 기록</h2>

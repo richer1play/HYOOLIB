@@ -8,6 +8,13 @@ import { ART_W, ART_H, ART, SCREEN_ART_W } from "../art/hd/px";
 import type { Label } from "./scene";
 import type { Point } from "./path";
 
+/**
+ * 살짝 기울인 원근 (입체감 5단계): 방 맨 위 줄이 맨 아래 줄보다 이만큼 좁다 (0.035 = 3.5%).
+ * 그림 한 줄(가로 띠)씩 가운데를 기준으로 줄여 그린다 → 책장·기둥의 세로선이 위로 갈수록 안쪽으로 기울어,
+ * 책상 위를 조금 내려다보는 느낌. 누른 위치(toWorld)·이름표·자동 시험(toClient)도 같은 식으로 맞춘다.
+ */
+export const TILT = 0.035;
+
 /** 캐릭터(HD 32px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
 const MIN_CHAR_CSS = 40;
 const CHAR_ART_PX = 32;
@@ -27,6 +34,8 @@ export class View {
   private fadeAt = 0;
   private snapNext = false;
   private reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** 원근 기준 (기기 px): 가운데 x, 방 위·아래 y. render 할 때 정함 */
+  private tilt = { cx: 0, top: 0, h: 1 };
   static readonly FADE_MS = 420;
 
   constructor(public canvas: HTMLCanvasElement) {
@@ -130,21 +139,27 @@ export class View {
     Object.assign(botEl.style, { left: `${l * k}px`, width: `${w}px`, top: `${b * k - bot}px`, height: `${bot}px` });
   }
 
-  /** 화면 터치 위치(CSS px) → 방 좌표 */
-  toWorld(clientX: number, clientY: number): Point {
-    const rect = this.canvas.getBoundingClientRect();
-    const dx = (clientX - rect.left) * this.dpr - this.offX;
-    const dy = (clientY - rect.top) * this.dpr - this.offY;
-    return { x: this.camX + dx / this.scale, y: this.camY + dy / this.scale };
+  /** 원근 가로 배율: 화면 y(기기 px)에서 방 맨 위 1-TILT … 맨 아래 1 */
+  private tiltAt(y: number): number {
+    const t = Math.max(0, Math.min(1, (y - this.tilt.top) / this.tilt.h));
+    return 1 - TILT * (1 - t);
   }
 
-  /** 방 좌표 → 화면 위치(CSS px). 자동 테스트에서 "여기를 누른다"를 계산할 때 쓴다 */
+  /** 화면 터치 위치(CSS px) → 방 좌표 (원근을 되돌려서) */
+  toWorld(clientX: number, clientY: number): Point {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = (clientX - rect.left) * this.dpr;
+    const py = (clientY - rect.top) * this.dpr;
+    const ux = this.tilt.cx + (px - this.tilt.cx) / this.tiltAt(py);
+    return { x: this.camX + (ux - this.offX) / this.scale, y: this.camY + (py - this.offY) / this.scale };
+  }
+
+  /** 방 좌표 → 화면 위치(CSS px, 원근 적용). 자동 테스트에서 "여기를 누른다"를 계산할 때 쓴다 */
   toClient(x: number, y: number): Point {
     const rect = this.canvas.getBoundingClientRect();
-    return {
-      x: rect.left + ((x - this.camX) * this.scale + this.offX) / this.dpr,
-      y: rect.top + ((y - this.camY) * this.scale + this.offY) / this.dpr,
-    };
+    const px = (x - this.camX) * this.scale + this.offX;
+    const py = (y - this.camY) * this.scale + this.offY;
+    return { x: rect.left + (this.tilt.cx + (px - this.tilt.cx) * this.tiltAt(py)) / this.dpr, y: rect.top + py / this.dpr };
   }
 
   render(art: HTMLCanvasElement, labels: Label[]) {
@@ -155,22 +170,35 @@ export class View {
     const sx = Math.round(this.camX * scale);
     const sy = Math.round(this.camY * scale);
     const fade = this.fade();
-    ctx.save();
-    ctx.translate(this.offX - sx, this.offY - sy);
-    // 지금 방만 보이게 잘라서 그림
     const bx0 = Math.round(this.bounds.x0 * scale);
     const bw = Math.round((this.bounds.x1 - this.bounds.x0) * scale);
-    ctx.beginPath();
-    ctx.rect(bx0, 0, bw, Math.round(ROOM_H * scale));
-    ctx.clip();
-    ctx.drawImage(art, 0, 0, ART_W * this.artScale, ART_H * this.artScale);
-    ctx.restore();
+    const ox = this.offX - sx;
+    const oy = this.offY - sy;
+    // 지금 보이는 방 부분 (기기 px)
+    const left = Math.max(0, ox + bx0);
+    const right = Math.min(this.canvas.width, ox + bx0 + bw);
+    const top = Math.max(0, oy);
+    const bottom = Math.min(this.canvas.height, oy + Math.round(ROOM_H * scale));
+    // 원근 기준: 보이는 방 부분의 가운데(카메라가 움직여도 화면에 고정된 렌즈처럼), 방 전체 높이
+    this.tilt = { cx: (left + right) / 2, top: oy, h: Math.max(1, Math.round(ROOM_H * scale)) };
+
+    // 지금 방만, 그림 한 줄씩 원근으로 줄여서 그림 (화면 밖 줄은 건너뜀)
+    const a = this.artScale;
+    const ax0 = Math.round(this.bounds.x0 * ART);
+    const ax1 = Math.min(ART_W, Math.round(this.bounds.x1 * ART));
+    const r0 = Math.max(0, Math.floor(-oy / a));
+    const r1 = Math.min(ART_H, Math.ceil((this.canvas.height - oy) / a));
+    const { cx } = this.tilt;
+    for (let r = r0; r < r1; r++) {
+      const y = oy + r * a;
+      const f = this.tiltAt(y + a / 2);
+      // 반올림하지 않음: 줄마다 반올림하면 세로선이 1px 씩 들쭉날쭉해진다 (소수 위치면 계단처럼 고르게 기운다)
+      const x0 = cx + (ox + ax0 * a - cx) * f;
+      const x1 = cx + (ox + ax1 * a - cx) * f;
+      if (x1 > 0 && x0 < this.canvas.width) ctx.drawImage(art, ax0, r, ax1 - ax0, 1, x0, y, x1 - x0, a);
+    }
 
     // 가장자리 살짝 어둡게 (입체감 3단계): 지금 보이는 방 부분의 네 귀퉁이로 갈수록, 이름표는 그 위에
-    const left = Math.max(0, this.offX - sx + bx0);
-    const right = Math.min(this.canvas.width, this.offX - sx + bx0 + bw);
-    const top = Math.max(0, this.offY - sy);
-    const bottom = Math.min(this.canvas.height, this.offY - sy + Math.round(ROOM_H * scale));
     this.placeDof(left, right, top, bottom);
     if (right > left && bottom > top) {
       ctx.save();
@@ -189,8 +217,10 @@ export class View {
     ctx.font = `${fontPx}px Galmuri11`;
     for (const l of labels) {
       if (l.x < this.bounds.x0 || l.x >= this.bounds.x1) continue;
-      const x = Math.round(l.x * scale);
+      // 이름표도 원근 자리로 (화면 좌표로 바꿔 줄인 뒤 다시 이 좌표계로)
       const y = Math.round(l.y * scale);
+      const sxl = this.offX - sx + l.x * scale;
+      const x = Math.round(this.tilt.cx + (sxl - this.tilt.cx) * this.tiltAt(this.offY - sy + y) - (this.offX - sx));
       const padX = 5 * this.dpr;
       const w = Math.ceil(ctx.measureText(l.text).width + padX * 2);
       const h = Math.round(fontPx * 1.45);

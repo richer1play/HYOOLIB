@@ -141,9 +141,9 @@ export class Lobby extends DurableObject<Env> {
     await this.saveDay();
   }
 
-  /** 운영자 통계: 날짜별 숫자 (최근 것부터) */
-  async statsDays(limit = 400): Promise<{ days: DayStats[]; today: string; stand: StandStatus | null }> {
-    const m = await this.ctx.storage.list<DayStats>({ prefix: "d:", reverse: true, limit });
+  /** 운영자 통계: 날짜별 숫자 전부 (최근 것부터). 날짜별 칸(d:)은 지우지 않으니 처음부터 계속 쌓인다 */
+  async statsDays(): Promise<{ days: DayStats[]; today: string; stand: StandStatus | null }> {
+    const m = await this.ctx.storage.list<DayStats>({ prefix: "d:", reverse: true });
     const days = [...m.values()].map(fillDay);
     const t = this.today();
     if (!days.length || days[0].date !== t.date) days.unshift(t);

@@ -12,7 +12,14 @@ export function unlockAudio() {
   }
 }
 
+/** 다른 앱·잠금 화면에 갔다 온 뒤 멈춘(suspended·interrupted) 소리를 다시 켠다 */
+function ready(): AudioContext | null {
+  if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+  return ctx;
+}
+
 export function chime() {
+  const ctx = ready();
   if (!ctx) return;
   const now = ctx.currentTime;
   [659.25, 987.77].forEach((freq, i) => {
@@ -42,6 +49,7 @@ function noise(c: AudioContext): AudioBuffer {
 
 /** 연필로 한 줄 긋는 소리 (매번 조금씩 다르게) */
 export function pencil() {
+  const ctx = ready();
   if (!ctx) return;
   const c = ctx;
   const now = c.currentTime;
@@ -66,6 +74,7 @@ export function pencil() {
 
 /** 찰칵 */
 export function shutter() {
+  const ctx = ready();
   if (!ctx) return;
   const c = ctx;
   const now = c.currentTime;

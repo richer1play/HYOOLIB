@@ -26,9 +26,14 @@ interface Conn {
   satAt?: number; // 앉은 시각 (책탑 높이: 나중에 들어온 사람에게 "몇 초째" 로 알려 줌)
   joined?: number; // 인사(hello)한 시각 (머문 시간 측정)
   tally?: Partial<Record<TallyKey, number>>; // 이 연결에서 누른 것 (나갈 때 안내 데스크로)
+  seen?: number; // 마지막으로 메시지를 받은 시각 (ping 은 자동 응답 시각으로 따로 봄)
+  key?: string; // 이 연결의 열쇠 (본인에게만 알려 줌). 다시 연결한 화면이 hello.was 로 보내면 이 연결을 정리
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
+// 화면은 30초마다 ping 을 보낸다. 5분 넘게 아무것도 오지 않으면 (휴대폰이 잠들었거나 전파가 끊긴 채 남은 연결)
+// 자리를 차지한 '유령'이 되지 않게 정리한다 (10분마다 깨어날 때). 돌아온 화면은 스스로 다시 붙는다.
+const STALE_MS = 5 * 60_000;
 const PER_WHO = 4; // 한 열람실에 같은 곳(같은 공인 주소)에서 붙을 수 있는 수. 넘으면 다음 열람실로 (시험할 땐 변수 PER_WHO 로 늘림)
 const LOBBY_EVERY_MS = 10 * 60_000; // 사람이 있는 동안 안내 데스크에 인원을 다시 알리는 간격
 
@@ -82,6 +87,7 @@ export class Room extends DurableObject<Env> {
       c.lines = 0;
     }
     if (++c.n > RATE_MAX) return this.kick(ws, "too many messages");
+    c.seen = now;
 
     const m = parseClientMsg(raw);
     if (m) this.handle(ws, c, m, now);
@@ -91,6 +97,8 @@ export class Room extends DurableObject<Env> {
   private handle(ws: WebSocket, c: Conn, m: NonNullable<ReturnType<typeof parseClientMsg>>, now: number) {
     if (!c.peer) {
       if (m.t !== "hello") return;
+      // 다시 연결: 서버가 아직 끊긴 줄 모르는 예전 연결(휴대폰이 잠들며 남긴 것)을 바로 정리 → 내 자리가 비어 다시 앉을 수 있다
+      if (m.was) this.replaceOld(ws, m.was);
       const peer: PeerState = {
         id: crypto.randomUUID().slice(0, 8),
         name: m.name,
@@ -103,8 +111,9 @@ export class Room extends DurableObject<Env> {
       };
       c.peer = peer;
       c.joined = now;
+      c.key = crypto.randomUUID().replace(/-/g, "");
       ws.serializeAttachment(c);
-      this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers(true).filter((p) => p.id !== peer.id) });
+      this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers(true).filter((p) => p.id !== peer.id), key: c.key });
       this.broadcast({ t: "join", peer }, ws);
       this.ctx.waitUntil(this.tellLobby(c.room, !m.re, m.re ? undefined : m.v));
       return;
@@ -178,7 +187,11 @@ export class Room extends DurableObject<Env> {
       const c = ws.deserializeAttachment() as Conn | null;
       if (!c) continue;
       room = c.room;
-      if (c.peer) continue;
+      if (c.peer) {
+        const pong = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+        if (now - Math.max(c.seen ?? 0, c.joined ?? c.opened, pong) > STALE_MS) this.kick(ws, "stale");
+        continue;
+      }
       if (now - c.opened >= HELLO_TIMEOUT_MS) {
         try {
           ws.close(4002, "no hello");
@@ -227,6 +240,15 @@ export class Room extends DurableObject<Env> {
       await this.lobby.report(room, this.peers().length, joined, visit, session); // 인원 알림 + 발걸음 + 측정을 한 번에 (요청 수 아끼기)
     } catch {
       /* 안내 데스크가 잠깐 안 돼도 무시 */
+    }
+  }
+
+  /** 열쇠가 같은 예전 연결을 정리 (열쇠는 그 연결 본인에게만 보냈으니 남의 연결은 정리할 수 없다) */
+  private replaceOld(ws: WebSocket, key: string) {
+    for (const o of this.ctx.getWebSockets()) {
+      if (o === ws) continue;
+      const oc = o.deserializeAttachment() as Conn | null;
+      if (oc?.key === key) this.kick(o, "replaced");
     }
   }
 

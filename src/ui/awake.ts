@@ -8,6 +8,7 @@ export class ScreenAwake {
   readonly supported = typeof navigator !== "undefined" && "wakeLock" in navigator;
   on = true;
   private lock: WakeLockSentinel | null = null;
+  private asking = false; // 돌아올 때·터치할 때 겹쳐 부르면 잠금을 두 번 잡지 않게
   private started = false;
 
   constructor() {
@@ -34,15 +35,22 @@ export class ScreenAwake {
   }
 
   async acquire() {
-    if (!this.started || !this.on || !this.supported || this.lock || document.visibilityState !== "visible") return;
+    if (!this.started || !this.on || !this.supported || this.lock || this.asking || document.visibilityState !== "visible") return;
+    this.asking = true;
     try {
       const l = await navigator.wakeLock.request("screen");
+      if (!this.on) {
+        void l.release().catch(() => {}); // 기다리는 사이 메뉴에서 껐다
+        return;
+      }
       this.lock = l;
       l.addEventListener("release", () => {
         if (this.lock === l) this.lock = null;
       });
     } catch {
       /* 배터리 절약 모드 등으로 거절됨 */
+    } finally {
+      this.asking = false;
     }
   }
 

@@ -12,7 +12,7 @@ import { ScreenAwake } from "./ui/awake";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View } from "./game/view";
-import { seatAt, spotAt, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
+import { tapTarget, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
 import { Net } from "./net/client";
 import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
@@ -37,8 +37,17 @@ import { Copybook } from "./ui/copy";
 import { makePhoto, makeCopyNote, makeRecordCard, photoCaption, photoFileName } from "./ui/photo";
 import { stampSprite, dayNumber } from "./art/stamps";
 import { DONATE_URL, PRIVACY_CONTACT } from "./config";
+import { canPrompt, inAppBrowser, installSteps, isStandalone, platform, PLATFORMS, promptInstall, whenInstalled, type Platform } from "./ui/install";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+// 시험용 ?notch=1: 컴퓨터에서 아이폰 홈 화면 앱처럼 노치(위 47px)·홈 바(아래 34px) 자리를 검게 덮는다
+if (new URLSearchParams(location.search).get("notch") === "1") {
+  const root = document.documentElement;
+  root.classList.add("notch-test");
+  root.style.setProperty("--safe-t", "47px");
+  root.style.setProperty("--safe-b", "34px");
+}
 
 // ── 열람증 ──────────────────────────────────────────
 
@@ -124,6 +133,8 @@ $("#entry-donate").addEventListener("click", () => openDonate());
 $("#entry-feedback").addEventListener("click", () => openFeedback());
 $("#entry-ad").addEventListener("click", () => openAdInquiry());
 $("#entry-guide").addEventListener("click", () => openGuide());
+$("#entry-home").addEventListener("click", () => openInstall());
+$("#entry-home").hidden = isStandalone(); // 이미 홈 화면 앱으로 열었으면 필요 없음
 $("#entry-privacy").addEventListener("click", () => openPrivacy());
 
 $("#enter").addEventListener("click", () => {
@@ -200,6 +211,7 @@ let tally: (k: TallyKey) => void = () => {};
 let errSeen = false;
 let errSent = false;
 let errOnline = false;
+let appCounted = false;
 const flushErr = () => {
   if (errSeen && !errSent && errOnline) {
     errSent = true;
@@ -344,6 +356,10 @@ function startRoom() {
         welcomed = true;
         errOnline = true;
         flushErr();
+        if (!appCounted && isStandalone()) {
+          appCounted = true;
+          tally("app"); // 홈 화면 앱으로 들어옴 (이름 없는 숫자)
+        }
         [...peers.keys()].forEach(dropPeer);
         m.peers.forEach(addPeer);
         if (greet) {
@@ -679,10 +695,12 @@ function startRoom() {
 
   me.onArrive = (a) => {
     if (a.kind === "sit") {
-      if (!me.status) me.status = "reading";
+      const atBar = a.seat.kind === "stool"; // 라운지 바 의자: 앉으면 차 마시는 중 + 바가 열린다
+      if (!me.status) me.status = atBar ? "tea" : "reading";
       sendStatus();
       syncDock(me);
-      toast("자리에 앉았어요. 지금 하는 일을 골라 보세요.");
+      if (atBar) openSpot("bar", scene);
+      else toast("자리에 앉았어요. 지금 하는 일을 골라 보세요.");
     } else {
       openSpot(a.spot, scene);
     }
@@ -709,8 +727,7 @@ function startRoom() {
       return;
     }
 
-    const seat = seatAt(w.x, w.y);
-    const spot = spotAt(w.x, w.y);
+    const { seat, spot } = tapTarget(w.x, w.y);
     if (seat) {
       if (me.seat?.id === seat.id) return;
       const owner = [...peers.values()].find((a) => a.seatClaim === seat.id);
@@ -1075,7 +1092,7 @@ function openBar() {
     onTea(ad ? `광고 · ${ad.brand}의 ${tea} 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.` : "따뜻한 차 한 잔을 받았어요. 빈 자리에 앉아 천천히 마셔요.");
   });
   body.append(give);
-  if (!ad) body.append(adExample("bar"));
+  if (!ad) body.append(adExample("bar", () => openAdInquiry("bar")));
   body.append(adInvite(ad ? "이 자리에 광고하고 싶다면" : "차·커피 브랜드라면 이 바의 '이달의 차'로 소개할 수 있어요.", () => openAdInquiry("bar")));
   give.focus();
 }
@@ -1088,7 +1105,7 @@ function openGoods() {
   const body = $("#sheet-body");
   body.append(el("p", "soon", "책갈피·키링·북커버처럼 책 곁에 두는 소품을 소개하는 진열대예요."));
   if (ads.length) ads.forEach((a) => body.append(adCard(a, adGo)));
-  else body.append(adExample("goods"));
+  else body.append(adExample("goods", () => openAdInquiry("goods")));
   body.append(adInvite("소품을 만드는 곳이라면 이 진열대에 소개할 수 있어요.", () => openAdInquiry("goods")));
 }
 
@@ -1213,12 +1230,78 @@ function openGuide() {
        <li><b>둘러보기</b>: 신간 매대·서가(읽기·필사)·음악 코너·창밖을 눌러 보세요. 오른쪽 문 너머는 라운지예요.</li>
        <li><b>인사</b>: '인사'는 모두에게 손 흔들기. 사람을 누르면 차도 건넬 수 있어요.</li>
        <li><b>함께 읽는 시간</b>: 매일 ${togetherHoursText()}, 모두 같은 시 한 편을 읽어요.</li>
+       <li><b>홈 화면에 추가</b>: ≡ 메뉴에서. 앱처럼 아이콘 하나로 바로 열려요.</li>
      </ul>
      <button type="button" class="primary" id="guide-go">열람실 둘러보기</button>
      <p class="soon">이 안내는 ≡ 메뉴의 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
   );
   $("#sheet").scrollTop = 0; // 버튼에 초점이 가도 처음(왜 휴앤서관인지)부터 보이게
   $("#guide-go").addEventListener("click", () => closeSheet());
+}
+
+// ── 홈 화면에 추가 (src/ui/install.ts) ──
+
+whenInstalled(() => tally("homeok"));
+
+function openInstall() {
+  tally("home");
+  openSheet("home", "홈 화면에 추가", "");
+  const body = $("#sheet-body");
+  if (isStandalone()) {
+    body.append(el("p", "", "지금 홈 화면 앱으로 열려 있어요. 다음에도 홈 화면의 휴앤서관 아이콘을 누르면 바로 열람실이에요."));
+    return;
+  }
+  body.append(el("p", "", "휴앤서관을 홈 화면에 두면 앱처럼 아이콘 하나로 바로 열려요. 주소창 없이 화면을 넓게 쓰고, 설치 파일·가입·결제는 없어요."));
+  if (inAppBrowser()) {
+    // 스레드·카카오톡 등 앱 안 브라우저는 홈 화면에 추가가 없다 → 사파리·크롬으로 옮겨 가게
+    body.append(el("p", "now-song", "지금은 스레드·카카오톡 같은 앱 안의 브라우저라 여기서는 추가할 수 없어요. 오른쪽 위(또는 아래) 메뉴(︙ 또는 …)에서 '다른 브라우저로 열기'를 누르고, 사파리·크롬에서 다시 해 주세요."));
+    const copyBtn = el("button", "ghost", "주소 복사하기");
+    copyBtn.type = "button";
+    copyBtn.id = "home-copy";
+    const url = `${location.origin}/`;
+    copyBtn.addEventListener("click", () => {
+      const shown = () => toast(`주소: ${url}`); // 복사가 막힌 브라우저: 주소를 보여 줌
+      if (!navigator.clipboard) return shown();
+      navigator.clipboard.writeText(url).then(() => toast("주소를 복사했어요. 사파리·크롬 주소창에 붙여 넣어 열어요."), shown);
+    });
+    body.append(copyBtn);
+  }
+  if (canPrompt()) {
+    const add = el("button", "primary", "홈 화면에 추가하기");
+    add.type = "button";
+    add.id = "home-add";
+    add.addEventListener("click", async () => {
+      const r = await promptInstall();
+      add.remove(); // 브라우저 설치 창은 한 번만 쓸 수 있다
+      if (r === "accepted") {
+        closeSheet();
+        toast("홈 화면에 휴앤서관을 놓았어요.");
+      } else toast("괜찮아요. 아래 순서대로 언제든 추가할 수 있어요.");
+    });
+    body.append(add);
+  }
+  // 기기별 순서: 지금 기기를 먼저 보여 주고, 다른 기기도 골라 볼 수 있게
+  let shown: Platform = platform();
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "기기 고르기");
+  const steps = el("ol", "policy steps");
+  const sync = () => {
+    seg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === shown)));
+    steps.replaceChildren(...installSteps(shown).map((t) => el("li", "", t)));
+  };
+  for (const p of PLATFORMS) {
+    const b = el("button", "", p.label);
+    b.type = "button";
+    b.dataset.p = p.id;
+    b.addEventListener("click", () => {
+      shown = p.id;
+      sync();
+    });
+    seg.append(b);
+  }
+  sync();
+  body.append(el("h3", "shelf-group", "이렇게 추가해요"), seg, steps, el("p", "soon", "홈 화면에서 열어도 기록·도장은 이 기기에 그대로 이어져요."));
 }
 
 /** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 들어오면 동의한 것으로 봄 (입장 화면에 안내) */
@@ -1263,6 +1346,7 @@ function openMenu() {
     "휴앤서관",
     `<div class="menu-list">
        <button type="button" id="mn-guide">이용 안내 <span class="meta">휴앤서관 쓰는 법</span></button>
+       <button type="button" id="mn-home">홈 화면에 추가 <span class="meta">${isStandalone() ? "앱으로 열려 있음" : "앱처럼 바로 열기"}</span></button>
        <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
        <button type="button" id="mn-fb">의견 보내기 <span class="meta">운영자에게</span></button>
        <button type="button" id="mn-donate">휴앤서관 후원 <span class="meta">카카오페이</span></button>
@@ -1283,6 +1367,7 @@ function openMenu() {
     syncAwake();
   });
   $("#mn-guide").addEventListener("click", () => openGuide());
+  $("#mn-home").addEventListener("click", () => openInstall());
   $("#mn-rec").addEventListener("click", () => openRecord());
   $("#mn-fb").addEventListener("click", () => openFeedback());
   $("#mn-donate").addEventListener("click", () => openDonate());
@@ -1472,13 +1557,14 @@ function openStand() {
   const body = $("#sheet-body");
   const ads = adsFor("stand");
   ads.forEach((a) => body.append(adCard(a, adGo)));
-  if (!ads.length) body.append(adExample("stand"));
+  if (!ads.length) body.append(adExample("stand", () => openAdInquiry("stand")));
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "목록 고르기");
   const panel = el("div", "stand-wrap");
   let data: StandData | null | undefined; // undefined = 받는 중
   const sync = () => {
+    seg.hidden = !data; // 대출 순위를 받기 전·못 받았을 때는 신간·베스트·스테디 탭이 할 일이 없으니 숨김
     seg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === standTab)));
     if (data === undefined) panel.replaceChildren(el("p", "soon", "목록을 불러오는 중…"));
     else if (data === null)

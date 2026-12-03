@@ -49,11 +49,14 @@ export const TALLY_KEYS = [
   "stand", "bar", "tea", "goods", "donate", "donatego", "adask", "adgo_stand", "adgo_bar", "adgo_goods",
   "stay5", "stay15", "stay30", "stay60",
   "err", // 이 페이지에서 화면 오류가 났음 (페이지마다 한 번, 오류 내용은 보내지 않음)
+  "home", "homeok", "app", // 홈 화면에 추가: 안내를 엶 · 설치함 · 홈 화면 앱으로 들어옴(페이지마다 한 번)
 ] as const;
 export type TallyKey = (typeof TALLY_KEYS)[number];
 
 export type ClientMsg =
-  | { t: "hello"; name: string; look: LookTuple; re?: true; v?: VisitInfo } // re: 다시 연결 (발걸음 수에 안 셈), v: 처음 들어올 때만
+  // re: 다시 연결 (발걸음 수에 안 셈), v: 처음 들어올 때만,
+  // was: 바로 전 연결의 열쇠 (서버가 아직 끊긴 줄 모르는 예전 연결을 바로 정리 → 내 자리를 내 '유령'이 막지 않게)
+  | { t: "hello"; name: string; look: LookTuple; re?: true; v?: VisitInfo; was?: string }
   | { t: "tally"; k: TallyKey }
   | { t: "move"; x: number; y: number }
   | { t: "sit"; seat: string }
@@ -63,7 +66,7 @@ export type ClientMsg =
   | { t: "line"; n: number }; // 필사 n줄 (모아서 보냄, 글자는 보내지 않음)
 
 export type ServerMsg =
-  | { t: "welcome"; id: string; room: number; peers: PeerState[] }
+  | { t: "welcome"; id: string; room: number; peers: PeerState[]; key: string } // key: 이 연결의 열쇠 (본인에게만, 다시 연결할 때 was 로)
   | { t: "full"; room: number }
   | { t: "join"; peer: PeerState }
   | { t: "leave"; id: string }
@@ -82,6 +85,8 @@ export interface LobbySnapshot {
 }
 
 export const MAX_MSG_LENGTH = 512;
+/** 연결 열쇠 모양 (서버가 crypto.randomUUID 에서 '-' 를 뺀 32글자) */
+export const CONN_KEY = /^[0-9a-f]{32}$/;
 
 // ── 의견 보내기 (POST /api/feedback) ─ 운영자에게만 전해지고 다른 사람에게는 보내지 않는다 ──
 export const FEEDBACK_KINDS = ["좋아요", "불편해요", "바라요"] as const;
@@ -146,7 +151,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (!isValidNickname(m.name)) return null;
       if (!Array.isArray(look) || look.length !== 3 || !look.every((n) => isInt(n, 0, 31))) return null;
       const v = parseVisit(m.v);
-      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}), ...(v ? { v } : {}) };
+      const was = typeof m.was === "string" && CONN_KEY.test(m.was) ? m.was : undefined;
+      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}), ...(v ? { v } : {}), ...(was ? { was } : {}) };
     }
     case "move": {
       const x = clampCoord(m.x, ROOM_W);

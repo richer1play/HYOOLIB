@@ -14,6 +14,12 @@
 
   --u: 12px;           /* 갈무리11 이 또렷한 기본 크기 */
   color-scheme: dark;
+
+  /* 안전 영역: 노치·상태 표시줄·홈 바 (홈 화면 앱·가로 화면). ?notch=1 로 컴퓨터에서 흉내 */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
 }
 
 * { box-sizing: border-box; }
@@ -74,12 +80,29 @@ button {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  /* 앱 전체(입장·읽기·필사·시트 같은 덮개까지)를 안전 영역 안에 둔다.
+     예전에는 padding 이라 inset:0 덮개들이 노치·상태 표시줄 밑까지 덮어 위가 잘렸다 (홈 화면 앱) */
   position: fixed;
-  inset: 0;
+  top: var(--safe-t);
+  right: var(--safe-r);
+  bottom: var(--safe-b);
+  left: var(--safe-l);
   display: flex;
   flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+/* ?notch=1: 아이폰 노치·홈 바 자리를 검게 덮어, 그 밑으로 들어간 것이 있으면 잘려 보이게 */
+.notch-test body::before,
+.notch-test body::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: #000;
+  pointer-events: none;
+}
+.notch-test body::before { top: 0; height: var(--safe-t); }
+.notch-test body::after { bottom: 0; height: var(--safe-b); }
 
 input, textarea, .reader-page, .copy-paper {
   -webkit-user-select: text;
@@ -295,8 +318,9 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   position: absolute;
   inset: 0;
   z-index: 10;
-  display: grid;
-  place-items: center;
+  /* 가운데 두되, 화면보다 길면 위에서부터 (grid 가운데 정렬은 넘친 윗부분을 스크롤로도 못 봄) */
+  display: flex;
+  flex-direction: column;
   padding: 24px 16px;
   overflow-y: auto;
   background:
@@ -307,6 +331,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 #entry.leaving { opacity: 0; pointer-events: none; }
 
 .entry-inner {
+  margin: auto;
   width: 100%;
   max-width: 340px;
   display: flex;
@@ -752,6 +777,9 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 .ad-go { align-self: flex-start; margin-top: 4px; color: var(--lamp); text-underline-offset: 3px; }
 .ad-invite { color: var(--moon); word-break: keep-all; }
 .ad-example { background: transparent; outline: 1px dashed var(--moon); outline-offset: -1px; }
+button.ad-example { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; }
+button.ad-example > span { display: block; }
+button.ad-example:hover { background: var(--sky-2); }
 .ad-example .ad-tag { background: transparent; color: var(--moon); outline: 1px solid var(--moon); outline-offset: -1px; }
 .ad-note { margin-top: 4px; color: var(--moon); }
 .link.inline { margin: 0; padding: 0 2px; }

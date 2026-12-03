@@ -74,6 +74,14 @@ if (!SITE) {
     stdio: "ignore",
     detached: true,
   });
+  // 시험이 중간에 멈춰도 로컬 서버를 남기지 않는다 (남으면 다음 시험이 그 서버·기록에 붙어 엉뚱하게 실패)
+  process.on("exit", () => {
+    try {
+      process.kill(-server.pid);
+    } catch {
+      /* 이미 꺼짐 */
+    }
+  });
   for (let i = 0; i < 90; i++) {
     try {
       if ((await fetch(BASE)).ok) break;
@@ -171,7 +179,7 @@ ok(bClaim !== "t1n2", "남이 앉은 자리를 눌러도 그리로 가지 않음
 await B.page.keyboard.press("Escape");
 await B.tapWorld(36 + 34, 104 + 16);
 await B.page.waitForFunction(() => window.__hyu.me.seat?.id === "t1s2", null, { timeout: 15000 });
-const bId = await B.page.evaluate(() => window.__hyu.net.myId);
+let bId = await B.page.evaluate(() => window.__hyu.net.myId);
 await A.page.waitForFunction((id) => window.__hyu.peers.get(id)?.seat?.id === "t1s2", bId, { timeout: 15000 });
 await A.page.waitForTimeout(500);
 await A.page.screenshot({ path: `shots/${PREFIX}-A-together.png` });
@@ -302,6 +310,32 @@ for (const [x, y] of [[200, 160], [300, 128], [380, 130]]) {
 await A.page.waitForFunction((id) => (window.__hyu.peers.get(id)?.x ?? 0) > 330 && !window.__hyu.peers.get(id).moving, bId, { timeout: 15000 });
 ok((await B.page.textContent("#room-name")).includes("라운지"), "B 가 문을 지나 라운지로 감 (B 화면 위쪽에 '라운지')");
 await B.page.screenshot({ path: `shots/${PREFIX}-B-lounge.png` });
+
+// 휴대폰이 잠들었다 깨어난 것처럼: 화면은 "연결됨"인데 서버 답이 없으면(끊긴 연결) 10초 안에 새로 붙고, 앉은 자리도 되살림.
+// 진짜 끊긴 연결처럼 예전 연결의 닫기 인사도 서버에 안 가게 막는다 → 서버엔 예전 연결(내 '유령')이 자리를 쥔 채 남아 있음.
+{
+  await B.page.evaluate(() => { window.__hyu.me.goTo({ x: 560, y: 130 }); window.__hyu.net.send({ t: "move", x: 560, y: 130 }); });
+  await B.page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 15000 });
+  await B.page.waitForTimeout(800); // 카메라가 따라올 시간 (휴대폰 화면엔 라운지 절반만 보임)
+  await B.tapWorld(602, 100); // 라운지 바 의자
+  await B.page.waitForFunction(() => window.__hyu.me.seat?.id === "lb1", null, { timeout: 15000 });
+  await B.page.keyboard.press("Escape");
+  await A.page.waitForFunction((id) => window.__hyu.peers.get(id)?.seat?.id === "lb1", bId, { timeout: 15000 });
+  const before = bId;
+  await B.page.evaluate(() => {
+    const old = window.__hyu.net.ws;
+    old.send = () => {}; // 이 연결로는 아무것도 안 나감 → ping 에 답(pong)이 안 옴
+    old.close = () => {}; // 닫기 인사도 안 감 → 서버는 예전 연결이 살아 있는 줄 앎
+    document.dispatchEvent(new Event("visibilitychange")); // 돌아옴
+  });
+  await B.page.waitForFunction((b) => window.__hyu.net.state === "online" && window.__hyu.net.myId && window.__hyu.net.myId !== b, before, { timeout: 25000 });
+  bId = await B.page.evaluate(() => window.__hyu.net.myId);
+  await A.page.waitForFunction(([o, n]) => !window.__hyu.peers.has(o) && window.__hyu.peers.get(n)?.seat?.id === "lb1", [before, bId], { timeout: 15000 });
+  await B.page.waitForTimeout(500);
+  const bSeat = await B.page.evaluate(() => [window.__hyu.me.seat?.id, document.getElementById("toast").textContent]);
+  ok(bSeat[0] === "lb1" && !bSeat[1].includes("먼저 앉았어요"), `끊긴 연결: 답이 없으면 스스로 다시 붙고, 예전 연결(유령)은 바로 정리, 내 자리(${bSeat[0]})에 그대로`);
+  await B.page.click("#stand-up");
+}
 
 // 측정: B 가 후원 화면을 열어 봄 → 나갈 때 머문 시간과 함께 안내 데스크로
 await B.page.click("#menu-chip");
@@ -455,7 +489,6 @@ if (!SITE) {
 
 await A.ctx.close();
 await browser.close();
-if (server) process.kill(-server.pid);
 mailServer?.close();
 libServer?.close();
 if (problems.length) {

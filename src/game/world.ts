@@ -101,7 +101,8 @@ export const SPOTS: SpotDef[] = [
   { id: "door", hit: { x: WALL_X - 18, y: DOOR.y0 - 22, w: 22, h: DOOR.y1 - DOOR.y0 + 30 }, approach: { x: WALL_X + WALL_W + 14, y: (DOOR.y0 + DOOR.y1) / 2 } },
   { id: "door", hit: { x: WALL_X + WALL_W - 4, y: DOOR.y0 - 22, w: 22, h: DOOR.y1 - DOOR.y0 + 30 }, approach: { x: WALL_X - 14, y: (DOOR.y0 + DOOR.y1) / 2 } },
   { id: "fire", hit: { x: LOUNGE.fire.x, y: 20, w: LOUNGE.fire.w, h: 56 }, approach: { x: LOUNGE.fire.x + 24, y: 104 } },
-  { id: "bar", hit: { x: LOUNGE.bar.x - 4, y: 14, w: LOUNGE.bar.w + 8, h: 76 }, approach: { x: LOUNGE.bar.x + 23, y: 118 } },
+  // 바: 벽 선반부터 카운터 앞판 아래(108)까지. 카운터 앞 의자(바 의자)는 앉는 자리이고, 앉으면 바가 열린다
+  { id: "bar", hit: { x: LOUNGE.bar.x - 4, y: 14, w: LOUNGE.bar.w + 8, h: 94 }, approach: { x: LOUNGE.bar.x + 23, y: 118 } },
   { id: "goods", hit: { x: LOUNGE.goods.x - 2, y: LOUNGE.goods.y - 12, w: 38, h: 44 }, approach: { x: LOUNGE.goods.x + 17, y: LOUNGE.goods.y + 38 } },
 ];
 
@@ -109,23 +110,36 @@ function inRect(x: number, y: number, r: Rect) {
   return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
-/** 클릭한 곳이 어떤 좌석인지 (의자·앉은 사람 영역) */
+/** 좌석을 누르는 영역 (의자·앉은 사람) */
+export function seatRect(s: Seat): Rect {
+  return s.kind === "desk"
+    ? s.side === "north"
+      ? { x: s.x - 8, y: s.y - 18, w: 16, h: 20 }
+      : { x: s.x - 8, y: s.y + 9, w: 16, h: 18 }
+    : s.kind === "armchair"
+      ? { x: s.x - 10, y: s.y - 18, w: 20, h: 24 }
+      : s.kind === "sofa"
+        ? { x: s.x - 8, y: s.y - 14, w: 16, h: 22 }
+        : { x: s.x - 7, y: s.y + 4, w: 14, h: 24 };
+}
+
+/** 클릭한 곳이 어떤 좌석인지 */
 export function seatAt(x: number, y: number): Seat | undefined {
-  return SEATS.find((s) => {
-    const r =
-      s.kind === "desk"
-        ? s.side === "north"
-          ? { x: s.x - 8, y: s.y - 18, w: 16, h: 20 }
-          : { x: s.x - 8, y: s.y + 9, w: 16, h: 18 }
-        : s.kind === "armchair"
-          ? { x: s.x - 10, y: s.y - 18, w: 20, h: 24 }
-          : s.kind === "sofa"
-            ? { x: s.x - 8, y: s.y - 14, w: 16, h: 22 }
-            : { x: s.x - 7, y: s.y + 4, w: 14, h: 24 };
-    return inRect(x, y, r);
-  });
+  return SEATS.find((s) => inRect(x, y, seatRect(s)));
 }
 
 export function spotAt(x: number, y: number): SpotDef | undefined {
   return SPOTS.find((s) => inRect(x, y, s.hit));
+}
+
+/** 좌석과 장소가 겹친 곳을 누르면 앞에 그려진 것(아래쪽 끝이 더 아래)이 먼저.
+    예: '신간' 팻말 윗부분은 뒤 의자보다 앞 → 매대, 바 의자는 카운터보다 앞 → 앉기 */
+export function tapTarget(x: number, y: number): { seat?: Seat; spot?: SpotDef } {
+  const seat = seatAt(x, y);
+  const spot = spotAt(x, y);
+  if (seat && spot) {
+    const r = seatRect(seat);
+    return spot.hit.y + spot.hit.h > r.y + r.h ? { spot } : { seat };
+  }
+  return { seat, spot };
 }

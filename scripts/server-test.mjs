@@ -92,6 +92,31 @@ c.send("ping");
 ok((await c.next((m) => m.t === "pong"))?.t === "pong", "ping → pong (서버를 깨우지 않는 연결 유지)");
 c.ws.close();
 
+// 4-2) 다시 연결: 열쇠는 본인에게만, 내 열쇠로 다시 붙으면 예전 연결(휴대폰이 잠들며 남긴 '유령')을 바로 정리
+ok(/^[0-9a-f]{32}$/.test(wa.key ?? "") && wa.key !== wb.key && !JSON.stringify(joined).includes(wb.key), "연결 열쇠는 본인에게만 (다른 사람에게 가는 입장 알림엔 없음)");
+const g = await open(room, "졸린 부엉이");
+g.hello();
+const wg = await g.next((m) => m.t === "welcome");
+await a.next((m) => m.t === "join" && m.peer.id === wg.id);
+g.send({ t: "sit", seat: "t2n1" });
+await a.next((m) => m.t === "sit" && m.id === wg.id);
+const g2 = await open(room, "졸린 부엉이");
+g2.send({ t: "hello", name: "졸린 부엉이", look: [0, 0, 0], re: true, was: "0".repeat(32) });
+const wg2 = await g2.next((m) => m.t === "welcome");
+await a.next((m) => m.t === "join" && m.peer.id === wg2?.id);
+ok(wg2 && (await a.next((m) => m.t === "leave", 600)) === null, "모르는 열쇠로는 아무도 정리되지 않음");
+g2.ws.close();
+await a.next((m) => m.t === "leave" && m.id === wg2.id);
+const g3 = await open(room, "졸린 부엉이");
+g3.send({ t: "hello", name: "졸린 부엉이", look: [0, 0, 0], re: true, was: wg.key });
+const wg3 = await g3.next((m) => m.t === "welcome");
+const gone = await a.next((m) => m.t === "leave" && m.id === wg.id);
+g3.send({ t: "sit", seat: "t2n1" });
+const reSat = await a.next((m) => m.t === "sit" && m.id === wg3?.id);
+ok(gone && (await g.closed) === 4008 && !wg3.peers.some((p) => p.id === wg.id) && reSat?.seat === "t2n1", "내 열쇠로 다시 붙으면 예전 연결은 바로 정리되고 내 자리에 다시 앉음");
+g3.ws.close();
+await a.next((m) => m.t === "leave" && m.id === wg3.id);
+
 // 5) 나가면 알림
 b.ws.close();
 ok((await a.next((m) => m.t === "leave"))?.id === wb.id, "나가면 다른 사람에게 알림");

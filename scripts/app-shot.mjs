@@ -60,6 +60,18 @@ async function run(name, contextOptions, query = "") {
       };
     });
   const page = await ctx.newPage();
+  // 휴대폰은 아이폰 홈 화면 앱처럼 노치(위 47px)·홈 바(아래 34px)가 있는 화면으로 본다:
+  // 입장·이용 안내·읽기·필사 화면이 그 밑으로 들어가 잘리면 안 된다
+  const SAFE = contextOptions.isMobile ? { top: 47, bottom: 34 } : null;
+  if (SAFE) await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: { ...SAFE, left: 0, right: 0 } });
+  const inSafe = async (what, sel) => {
+    if (!SAFE) return;
+    const r = await page.evaluate((sel) => {
+      const b = document.querySelector(sel)?.getBoundingClientRect();
+      return b && { top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight };
+    }, sel);
+    if (!r || r.top < SAFE.top || r.bottom > r.h - SAFE.bottom) problems.push(`[${name}] ${what}이(가) 노치·홈 바 밑으로 들어감: ${JSON.stringify(r)}`);
+  };
   page.on("pageerror", (e) => problems.push(`[${name}] ${e}`));
   // 개발 서버에는 /api/ 가 없으니(혼자 모드) 그 404 만 빼고, 나머지 못 불러온 파일은 문제로 본다
   page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(`[${name}] ${m.text()}`));
@@ -67,6 +79,8 @@ async function run(name, contextOptions, query = "") {
   await page.goto(URL_TO_TEST + query);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
+  await inSafe("입장 화면", "#entry");
+  await inSafe("입장 제목", "#entry h1");
 
   // 입장 화면: 이용 안내 링크 + "들어가면 개인정보 처리방침에 동의한 것으로" 안내
   const entryConsent = await page.evaluate(() => ({
@@ -87,6 +101,9 @@ async function run(name, contextOptions, query = "") {
   });
   if (guide.title !== "휴앤서관 이용 안내" || guide.need.length || !guide.fits) problems.push(`[${name}] 이용 안내: ${JSON.stringify(guide)}`);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-1b-guide.png` });
+  await inSafe("이용 안내 창", "#sheet");
+  await inSafe("위쪽 줄", "#hud");
+  await inSafe("아래 독", "#dock");
   await page.click("#guide-go");
   await page.waitForFunction(() => document.getElementById("sheet").hidden);
 
@@ -164,6 +181,7 @@ async function run(name, contextOptions, query = "") {
     return {
       example: ex ? { tag: ex.querySelector(".ad-tag")?.textContent, link: !!ex.querySelector("a") } : null,
       tabs: [...b.querySelectorAll(".seg button")].map((x) => x.textContent).join("·"),
+      tabsShown: !!b.querySelector(".seg:not([hidden])"),
       rows: b.querySelectorAll(".stand-list li").length,
       source: b.querySelector(".stand-source")?.textContent ?? "",
       fallback: b.textContent.includes("받아 오지 못했어요"),
@@ -173,7 +191,8 @@ async function run(name, contextOptions, query = "") {
     };
   });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-4-stand.png` });
-  if (standInfo.tabs !== "신간·베스트·스테디") problems.push(`[${name}] 신간 매대 탭: ${standInfo.tabs}`);
+  // 목록이 있을 때만 신간·베스트·스테디 탭 (목록을 못 받았을 때 탭이 보이면 눌러도 그대로라 고장처럼 보임)
+  if (standInfo.tabs !== "신간·베스트·스테디" || standInfo.tabsShown === standInfo.fallback) problems.push(`[${name}] 신간 매대 탭: ${standInfo.tabs} 보임=${standInfo.tabsShown}`);
   if (!standInfo.invite) problems.push(`[${name}] 신간 매대에 광고 문의가 없음`);
   if (!standInfo.fallback) {
     if (!standInfo.rows || !standInfo.source.includes("도서관 정보나루")) problems.push(`[${name}] 신간 매대 목록·출처: ${JSON.stringify(standInfo)}`);
@@ -212,6 +231,7 @@ async function run(name, contextOptions, query = "") {
   await page.waitForFunction(() => document.querySelectorAll("#reader-text p").length > 2, null, { timeout: 10000 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-6-reader.png` });
+  await inSafe("읽기 화면 위쪽(닫기)", "#reader-close");
   const reading = await page.evaluate(() => ({
     title: document.getElementById("reader-title").textContent,
     lines: document.getElementById("reader-text").innerText.split("\n").filter(Boolean).length,
@@ -250,6 +270,7 @@ async function run(name, contextOptions, query = "") {
   // 8) 필사: 오늘의 시 두 줄 따라 쓰기 → 짧은 시 한 편을 끝까지 → 필사 노트
   await page.click("#copy-btn");
   await page.waitForFunction(() => window.__hyu.copy.currentText(), null, { timeout: 8000 });
+  await inSafe("필사 화면 위쪽", ".copy-head");
   for (let i = 0; i < 2; i++) {
     const line = await page.evaluate(() => window.__hyu.copy.currentText());
     await page.keyboard.type(line, { delay: 5 });
@@ -340,9 +361,9 @@ async function run(name, contextOptions, query = "") {
   const lounge = await page.textContent("#room-name");
   await page.click("#stand-up");
 
-  // 10-2-1) 라운지 바 → 차 한 잔 (광고가 있으면 '이달의 차')
+  // 10-2-1) 라운지 바 → 차 한 잔 (광고가 있으면 '이달의 차'). 사람들이 가장 많이 누르는 카운터 앞판(의자 사이)을 누른다
   await walkToSee(615, 70);
-  await tapWorld(615, 60);
+  await tapWorld(613, 100);
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "라운지 바", null, { timeout: 10000 });
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b2-bar.png` });
   const barAd = await page.evaluate(() => document.querySelector("#sheet-body .ad:not(.ad-example) .ad-tag")?.textContent ?? null);
@@ -355,6 +376,13 @@ async function run(name, contextOptions, query = "") {
   await page.waitForFunction(() => /한 잔을 받았어요/.test(document.getElementById("toast").textContent), null, { timeout: 3000 });
   const bar = `${barAd ? "광고 칸 + " : barEx ? "광고 예시 + " : ""}${await page.textContent("#toast")}`;
   if (query.includes("ads=sample") && !bar.startsWith("광고 칸 + 광고 ·")) problems.push(`[${name}] 바 광고 표시: ${bar}`);
+  // 바 의자를 누르면 앉고, 앉으면 바가 열린다 (차 마시는 중)
+  await tapWorld(602, 100);
+  await page.waitForFunction(() => window.__hyu.me.seat?.id === "lb1" && document.getElementById("sheet-title").textContent === "라운지 바" && !document.getElementById("sheet").hidden, null, { timeout: 10000 });
+  const barSeatStatus = await page.evaluate(() => window.__hyu.me.status);
+  if (barSeatStatus !== "tea") problems.push(`[${name}] 바 의자에 앉은 상태: ${barSeatStatus}`);
+  await page.keyboard.press("Escape");
+  await page.click("#stand-up");
 
   // 10-2-2) 독서 소품 진열대 → 광고 문의 (빈칸 검사 → 보내기) → 개인정보 처리방침
   await walkToSee(368, 150);
@@ -367,7 +395,8 @@ async function run(name, contextOptions, query = "") {
   if (!exampleOk(goodsInfo.n > 0, goodsInfo.ex)) problems.push(`[${name}] 소품 진열대 광고 예시: ${JSON.stringify(goodsInfo)}`);
   const goods = `광고 ${goodsInfo.n}칸${goodsInfo.ex ? " · 예시 1칸" : ""}`;
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b3-goods.png` });
-  await page.click("#sheet-body .ad-invite button");
+  // 광고 예시 칸을 누르면 (아무 일 없는 대신) 이 자리의 광고 문의로. 광고가 있으면 아래 '광고 문의' 글자
+  await page.click(goodsInfo.ex ? "#sheet-body .ad-example" : "#sheet-body .ad-invite button");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "광고 문의");
   const askSlot = await page.textContent('#sheet [data-slot][aria-pressed="true"]');
   if (askSlot !== "독서 소품") problems.push(`[${name}] 광고 문의 자리: ${askSlot}`);
@@ -436,6 +465,22 @@ async function run(name, contextOptions, query = "") {
   await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 3000 });
   const guideAgain = await page.evaluate(() => localStorage.getItem("hyu.guide.v1"));
   if (guideAgain !== "1") problems.push(`[${name}] 이용 안내를 본 기록이 없음: ${guideAgain}`);
+  await page.keyboard.press("Escape");
+  // 홈 화면에 추가: 지금 기기의 순서가 먼저 보이고, 다른 기기 순서도 고를 수 있다
+  await page.click("#menu-chip");
+  await page.click("#mn-home");
+  await page.waitForSelector('#sheet[data-kind="home"]:not([hidden])', { timeout: 3000 });
+  const home = await page.evaluate(() => ({
+    picked: document.querySelector('#sheet-body .seg [aria-pressed="true"]')?.textContent,
+    steps: document.querySelectorAll("#sheet-body .steps li").length,
+    entryLink: !document.getElementById("entry-home").hidden,
+  }));
+  const wantPick = contextOptions.isMobile ? "아이폰" : "컴퓨터";
+  if (home.picked !== wantPick || home.steps < 2 || !home.entryLink) problems.push(`[${name}] 홈 화면에 추가: ${JSON.stringify(home)}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10e-home.png` });
+  await page.click('#sheet-body .seg button:has-text("안드로이드")');
+  const androidStep = await page.textContent("#sheet-body .steps li");
+  if (!androidStep.includes("︙")) problems.push(`[${name}] 안드로이드 순서: ${androidStep}`);
   await page.keyboard.press("Escape");
   await page.click("#menu-chip");
   await page.click("#mn-fb");

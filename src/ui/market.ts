@@ -36,15 +36,19 @@ export function adCard(ad: Ad, onGo?: (ad: Ad) => void): HTMLElement {
   return box;
 }
 
-/** 광고가 없는 자리의 '광고 예시' 한 칸: 이 자리에 광고가 이렇게 보인다는 것만 (링크 없음) */
-export function adExample(slot: AdSlot): HTMLElement {
+/** 광고가 없는 자리의 '광고 예시' 한 칸: 이 자리에 광고가 이렇게 보인다는 것 (바깥 링크 없음).
+    눌러도 아무 일이 없으면 고장처럼 보여서, 누르면 이 자리의 광고 문의로 간다 */
+export function adExample(slot: AdSlot, onAsk: () => void): HTMLElement {
   const ex = AD_EXAMPLES[slot];
-  const box = el("div", "ad ad-example");
-  const head = el("p", "ad-head");
+  const box = el("button", "ad ad-example");
+  box.type = "button";
+  box.addEventListener("click", onAsk);
+  // 버튼 안이라 문단(p) 대신 span 을 줄마다 (button.ad-example > span 은 block)
+  const head = el("span", "ad-head");
   head.append(el("span", "ad-tag", "광고 예시"), document.createTextNode(ex.brand));
-  const name = el("p", "ad-name", ex.name);
+  const name = el("span", "ad-name", ex.name);
   if (ex.by) name.append(el("span", "meta", ` · ${ex.by}`));
-  box.append(head, name, el("p", "ad-line", ex.line), el("p", "fine ad-note", "광고를 내면 이 자리에 이렇게 보여요."));
+  box.append(head, name, el("span", "ad-line", ex.line), el("span", "fine ad-note", "광고를 내면 이 자리에 이렇게 보여요. 누르면 광고 문의"));
   return box;
 }
 

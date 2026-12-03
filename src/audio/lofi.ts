@@ -563,6 +563,11 @@ export class LofiPlayer {
     if (this.playing) return;
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      // 아이폰: 다른 앱·전화·잠금 화면에서 돌아오면 소리가 멈춘 채(interrupted) "켜짐"으로 남는다 → 돌아올 때·다음 터치 때 다시 켬
+      const ctx = this.ctx;
+      const wake = () => this.playing && ctx.state !== "running" && void ctx.resume().catch(() => {});
+      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake());
+      addEventListener("pointerdown", wake, { passive: true });
       this.master = this.ctx.createGain();
       this.master.gain.value = 0;
       this.master.connect(this.ctx.destination);

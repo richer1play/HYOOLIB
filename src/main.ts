@@ -1212,28 +1212,41 @@ function openGuide() {
   } catch {
     /* 저장이 막힌 브라우저: 다음에 또 보여도 괜찮다 */
   }
+  // 한눈에 읽히게: 긴 문장 대신 짧은 제목 + 한 줄 설명, 카드·번호·실제 버튼 모양으로 나눈다
+  const img = (c: HTMLCanvasElement) => `<img src="${c.toDataURL()}" alt="" />`;
   openSheet(
     "guide",
     "휴앤서관 이용 안내",
-    `<p>혼자 읽지만 혼자가 아닌, 조용한 온라인 도서관이에요.</p>
-     <h3 class="shelf-group">왜 휴앤서관인가요?</h3>
-     <ul class="policy guide">
-       <li><b>함께라서 집중돼요.</b> 같은 열람실에서 누군가 읽고 공부하는 모습이 보이면 딴짓이 줄고 오래 앉아 있게 돼요.</li>
-       <li><b>조용해요.</b> 채팅도 알림도 없어요. 손 흔들기와 차 한 잔으로만 인사해요.</li>
-       <li><b>가볍고 무료예요.</b> 가입·설치 없이 링크 하나로 들어와요.</li>
-       <li><b>꾸준함이 쌓여요.</b> 하루 10분 머물면 도장이 찍히고, 모으면 새 옷이 열려요. 집중 타이머와 lofi 라디오도 있어요.</li>
-     </ul>
-     <h3 class="shelf-group">이렇게 써요</h3>
-     <ul class="policy guide">
-       <li><b>걷기·앉기</b>: 바닥을 누르면 걷고, 빈 의자를 누르면 앉아요. 앉은 뒤 아래에서 '책 읽는 중' 같은 상태를 골라요.</li>
-       <li><b>위쪽 줄</b>: 오늘 머문 시간 · ♫ 라디오 · 집중 타이머 · ≡ 메뉴</li>
-       <li><b>둘러보기</b>: 신간 매대·서가(읽기·필사)·음악 코너·창밖을 눌러 보세요. 오른쪽 문 너머는 라운지예요.</li>
-       <li><b>인사</b>: '인사'는 모두에게 손 흔들기. 사람을 누르면 차도 건넬 수 있어요.</li>
-       <li><b>함께 읽는 시간</b>: 매일 ${togetherHoursText()}, 모두 같은 시 한 편을 읽어요.</li>
-       <li><b>홈 화면에 추가</b>: ≡ 메뉴에서. 앱처럼 아이콘 하나로 바로 열려요.</li>
+    `<p class="guide-hero">혼자 읽지만<br />혼자가 아닌 도서관</p>
+     <p class="guide-lead">다른 사람들과 같은 열람실에서 조용히 읽고, 공부하고, 음악을 들어요.</p>
+     <h3 class="guide-h">왜 휴앤서관인가요?</h3>
+     <div class="guide-why">
+       <div class="guide-card">${img(icon("studying"))}<b>함께라서 집중돼요</b><span>누군가 읽는 모습이 보이면 딴짓이 줄어요</span></div>
+       <div class="guide-card">${img(icon("wave"))}<b>조용해요</b><span>채팅도 알림도 없어요. 손 인사만 해요</span></div>
+       <div class="guide-card">${img(icon("heart"))}<b>가입 없이 무료</b><span>링크 하나로 들어와요. 설치도 결제도 없어요</span></div>
+       <div class="guide-card">${img(uiIcon("stamp"))}<b>꾸준함이 쌓여요</b><span>하루 10분이면 도장 하나, 모으면 새 옷</span></div>
+     </div>
+     <h3 class="guide-h">이렇게 써요</h3>
+     <ol class="guide-steps">
+       <li><span class="guide-n">1</span><div><b>바닥을 누르면 걸어요</b><span>빈 의자를 누르면 앉아요</span></div></li>
+       <li><span class="guide-n">2</span><div><b>지금 하는 일을 골라요</b><span>앉으면 아래에 '책 읽는 중'·'공부 중' 같은 버튼이 나와요</span></div></li>
+       <li><span class="guide-n">3</span><div><b>눌러서 둘러봐요</b><span>신간 매대·서가·음악 코너. 오른쪽 문 너머는 라운지예요</span></div></li>
+     </ol>
+     <h3 class="guide-h">위쪽 줄</h3>
+     <div class="guide-top">
+       <div><span class="guide-key">${img(uiIcon("stamp"))}0/10분</span>오늘 기록</div>
+       <div><span class="guide-key">♫</span>라디오</div>
+       <div><span class="guide-key">집중</span>타이머</div>
+       <div><span class="guide-key">≡</span>메뉴</div>
+     </div>
+     <h3 class="guide-h">알아두면 좋아요</h3>
+     <ul class="guide-tips">
+       <li><span class="guide-key">인사</span><div><b>손 흔들기</b><span>모두에게 인사해요. 사람을 누르면 차도 건네요</span></div></li>
+       <li><span class="guide-key">${togetherHoursText().replace(/ · /g, "·")}</span><div><b>함께 읽는 시간</b><span>매일 이 시각, 모두 같은 시 한 편을 읽어요</span></div></li>
+       <li><span class="guide-key">≡</span><div><b>홈 화면에 추가</b><span>메뉴에서. 앱처럼 아이콘 하나로 바로 열려요</span></div></li>
      </ul>
      <button type="button" class="primary" id="guide-go">열람실 둘러보기</button>
-     <p class="soon">이 안내는 ≡ 메뉴의 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
+     <p class="soon">≡ 메뉴 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
   );
   $("#sheet").scrollTop = 0; // 버튼에 초점이 가도 처음(왜 휴앤서관인지)부터 보이게
   $("#guide-go").addEventListener("click", () => closeSheet());
@@ -1251,7 +1264,7 @@ function openInstall() {
     body.append(el("p", "", "지금 홈 화면 앱으로 열려 있어요. 다음에도 홈 화면의 휴앤서관 아이콘을 누르면 바로 열람실이에요."));
     return;
   }
-  body.append(el("p", "", "휴앤서관을 홈 화면에 두면 앱처럼 아이콘 하나로 바로 열려요. 주소창 없이 화면을 넓게 쓰고, 설치 파일·가입·결제는 없어요."));
+  body.append(el("p", "", "홈 화면에 두면 앱처럼 아이콘 하나로 바로 열려요. 주소창 없이 화면을 넓게 쓰고, 설치 파일·가입·결제는 없어요."));
   if (inAppBrowser()) {
     // 스레드·카카오톡 등 앱 안 브라우저는 홈 화면에 추가가 없다 → 사파리·크롬으로 옮겨 가게
     body.append(el("p", "now-song", "지금은 스레드·카카오톡 같은 앱 안의 브라우저라 여기서는 추가할 수 없어요. 오른쪽 위(또는 아래) 메뉴(︙ 또는 …)에서 '다른 브라우저로 열기'를 누르고, 사파리·크롬에서 다시 해 주세요."));
@@ -1285,10 +1298,16 @@ function openInstall() {
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "기기 고르기");
-  const steps = el("ol", "policy steps");
+  const steps = el("ol", "guide-steps steps");
   const sync = () => {
     seg.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === shown)));
-    steps.replaceChildren(...installSteps(shown).map((t) => el("li", "", t)));
+    steps.replaceChildren(
+      ...installSteps(shown).map((t, i) => {
+        const li = el("li");
+        li.append(el("span", "guide-n", String(i + 1)), el("span", "guide-do", t));
+        return li;
+      }),
+    );
   };
   for (const p of PLATFORMS) {
     const b = el("button", "", p.label);
@@ -1301,7 +1320,7 @@ function openInstall() {
     seg.append(b);
   }
   sync();
-  body.append(el("h3", "shelf-group", "이렇게 추가해요"), seg, steps, el("p", "soon", "홈 화면에서 열어도 기록·도장은 이 기기에 그대로 이어져요."));
+  body.append(el("h3", "guide-h", "이렇게 추가해요"), seg, steps, el("p", "soon", "홈 화면에서 열어도 기록·도장은 그대로 이어져요."));
 }
 
 /** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 들어오면 동의한 것으로 봄 (입장 화면에 안내) */

@@ -88,6 +88,9 @@ async function run(name, contextOptions, query = "") {
     consent: document.getElementById("entry-consent")?.textContent.includes("동의한 것으로") && !!document.querySelector("#entry-consent #entry-privacy"),
   }));
   if (!entryConsent.guide || !entryConsent.consent) problems.push(`[${name}] 입장 화면 안내: ${JSON.stringify(entryConsent)}`);
+  // 홈 화면 앱 윗부분이 희미해지지 않게: iOS 26.1+ 는 black-translucent 상태 막대 위에 흐림을 덮는다 (docs/PLAN.md 20단계)
+  const barStyle = await page.evaluate(() => document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute("content") ?? null);
+  if (barStyle === "black-translucent") problems.push(`[${name}] 상태 막대가 black-translucent: 홈 화면 앱 위쪽이 희미해짐`);
 
   await page.click("#enter");
   await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);

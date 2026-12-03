@@ -82,6 +82,8 @@ button {
   -webkit-touch-callout: none;
   /* 앱 전체(입장·읽기·필사·시트 같은 덮개까지)를 안전 영역 안에 둔다.
      예전에는 padding 이라 inset:0 덮개들이 노치·상태 표시줄 밑까지 덮어 위가 잘렸다 (홈 화면 앱) */
+  /* 바탕색을 직접 칠한다: iOS 26 은 위쪽 끝에 고정된 요소의 색으로 상태 막대를 칠함 (방 바깥 남색) */
+  background: var(--deep);
   position: fixed;
   top: var(--safe-t);
   right: var(--safe-r);
@@ -799,6 +801,44 @@ button.ad-example:hover { background: var(--sky-2); }
 .policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }
 .policy b { font-weight: normal; color: var(--lamp); }
 #guide-go { margin-top: 4px; }
+
+/* 이용 안내: 한눈에 읽히게 (짧은 제목 + 한 줄 설명, 카드·번호·실제 버튼 모양). 컴퓨터·휴대폰 똑같이 */
+.guide-hero { margin: 2px 0 0 !important; font-size: 24px; line-height: 1.35; color: var(--lamp); word-break: keep-all; }
+.guide-lead { color: var(--moon); word-break: keep-all; }
+.guide-h {
+  margin: 8px 0 0;
+  padding-bottom: 6px;
+  border-bottom: 2px dashed rgba(170, 179, 207, 0.22);
+  font-weight: normal;
+  font-size: 12px;
+  color: var(--lamp);
+}
+.guide-why { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.guide-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; background: #212b50; word-break: keep-all; }
+.guide-card img { width: 27px; height: 21px; margin-bottom: 2px; image-rendering: pixelated; }
+.guide-card b, .guide-steps b, .guide-tips b { display: block; font-weight: normal; color: var(--paper); }
+.guide-card span, .guide-steps span:not(.guide-n):not(.guide-do), .guide-tips span:not(.guide-key) { color: var(--moon); }
+.guide-steps, .guide-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.guide-steps li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; word-break: keep-all; }
+.guide-n { font-size: 24px; line-height: 1; color: var(--lamp); text-align: center; }
+.guide-do { color: var(--paper); }
+.guide-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.guide-top > div { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--moon); text-align: center; word-break: keep-all; }
+.guide-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 36px;
+  min-height: 28px;
+  padding: 2px 8px;
+  background: var(--sky-2);
+  color: var(--paper);
+  white-space: nowrap;
+}
+.guide-key img { width: 18px; height: 14px; image-rendering: pixelated; }
+.guide-tips li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: start; word-break: keep-all; }
+.guide-tips .guide-key { justify-self: stretch; }
 .check.agree { align-items: flex-start; word-break: keep-all; }
 .check.agree input { flex: none; margin-top: 0; }
 #entry-consent .link.inline { margin: 0; font-size: inherit; }

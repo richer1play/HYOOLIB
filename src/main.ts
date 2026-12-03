@@ -16,7 +16,7 @@ import { seatAt, spotAt, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type
 import { Net } from "./net/client";
 import { describeSky } from "./art/sky";
 import { Reader } from "./ui/reader";
-import { LofiPlayer } from "./audio/lofi";
+import { LofiPlayer, SONGS } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
 import { encode as qrEncode } from "uqr";
 import {
@@ -235,12 +235,15 @@ function syncMusicChip() {
   const chip = $("#music-chip");
   chip.textContent = "♫"; // 컴퓨터·휴대폰 모두 ♫ 하나 (켜지면 등불색)
   chip.setAttribute("aria-label", music.playing ? "음악 멈추기" : "음악 틀기");
-  chip.title = music.playing ? "음악 멈추기" : "음악 틀기";
+  chip.title = music.playing ? `음악 멈추기 · ${music.title}` : "음악 틀기";
   chip.classList.toggle("running", music.playing);
   chip.setAttribute("aria-pressed", String(music.playing));
   const btn = document.getElementById("m-toggle");
   if (btn) btn.textContent = music.playing ? "음악 멈추기" : "음악 틀기";
+  const now = document.getElementById("m-song");
+  if (now) now.textContent = music.playing ? `지금 흐르는 곡 · 「${music.title}」` : music.title ? `멈춤 · 「${music.title}」` : `${SONGS.length}곡 가운데 무작위로 틀어요.`;
 }
+music.onSong = () => syncMusicChip();
 /** 서가 작품 읽기 (열람실에 들어가면 앉은 상태와 연결됨) */
 let readBook: (id: string) => void = (id) => void reader.open(id);
 /** 이름표와 행동 시트를 띄운 다른 사람 */
@@ -1477,8 +1480,9 @@ function openMusic() {
   openSheet(
     "music",
     "음악 코너",
-    `<p>휴앤서관 라디오: 지금 이 자리에서 만들어지는 chill lofi예요. 같은 곡이 똑같이 반복되지 않아요.</p>
-     <div class="row"><button type="button" class="primary" id="m-toggle"></button></div>
+    `<p>휴앤서관 라디오: 지금 이 자리에서 만들어지는 chill lofi예요. ${SONGS.length}곡을 무작위로 틀고, 같은 곡도 연주할 때마다 조금씩 달라요.</p>
+     <p class="now-song" id="m-song" aria-live="polite"></p>
+     <div class="row"><button type="button" class="primary" id="m-toggle"></button><button type="button" class="ghost" id="m-next">다른 곡</button></div>
      <label class="volume">음량 <input type="range" id="m-volume" min="0" max="100" step="5" /></label>
      <label class="check"><input type="checkbox" id="m-rain" /> 창밖에 비가 오면 빗소리도 함께</label>
      <p class="soon">코드로 작곡·연주하는 음악이라 저작권 걱정이 없어요.</p>`,
@@ -1499,6 +1503,10 @@ function openMusic() {
   });
   $("#m-toggle").addEventListener("click", async () => {
     await music.toggle();
+    syncMusicChip();
+  });
+  $("#m-next").addEventListener("click", async () => {
+    await music.nextSong();
     syncMusicChip();
   });
   $("#m-toggle").focus();

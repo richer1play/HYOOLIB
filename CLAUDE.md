@@ -34,7 +34,7 @@ src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, i
   xmas.ts               크리스마스 장식 (가랜드 전구, 트리, 선물, 산타 모자 고양이)
 src/game/               열람실 동작 (world 충돌·문, path 길찾기, avatar 한 사람, scene 그리기, view 카메라·방 전환)
 src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts, 매일 밤 9시)
-src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi (음원 파일 없음) + 빗소리
+src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi 8곡(SONGS, 약 3분씩 무작위·다른 곡 버튼, 음원 파일 없음) + 빗소리
 src/ui/                 market.ts(광고 칸·신간 매대 목록), 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트·기록 카드(photo.ts, 링크 없이 날짜·시각), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts)
 public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
 public/manifest.webmanifest  홈 화면에 추가 (아이콘: python3 scripts/icons.py)
@@ -56,10 +56,10 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악 → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(차 한 잔) → 독서 소품 진열대 → 광고 문의 → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
+- `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악(지금 곡·다른 곡) → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(차 한 잔) → 독서 소품 진열대 → 광고 문의 → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV·주간 보고 --test-scheduled) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
-- `node scripts/lofi-preview.mjs 60` — lofi 60초 미리듣기 파일(shots/lofi-preview.wav) + 소리 크기 점검
+- `node scripts/lofi-preview.mjs 60 [곡 번호 0~7]` — lofi 60초 미리듣기 파일(shots/lofi-preview[-번호].wav) + 소리 크기 점검 (곡을 고치면 8곡 모두 잘림 없는지)
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
 - `npm run build && node scripts/promo-video.mjs` — 스레드용 세로 영상 shots/hyoolib-threads.mp4 (실제 화면을 1/30초씩 찍고 lofi 를 입힘)
 - `python3 scripts/fetch-books.py` — 서가 작품 원문 받기 (catalog.json 에 추가한 것만)

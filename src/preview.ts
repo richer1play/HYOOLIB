@@ -146,8 +146,8 @@ function renderSky() {
 }
 
 // 개발용: lofi 미리듣기 파일 만들기 (scripts/lofi-preview.mjs 가 부름)
-(window as unknown as { renderLofi: unknown }).renderLofi = async (seconds: number) => {
-  const bytes = await renderPreviewWav(seconds);
+(window as unknown as { renderLofi: unknown }).renderLofi = async (seconds: number, song?: number) => {
+  const bytes = await renderPreviewWav(seconds, 20261130, song);
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);

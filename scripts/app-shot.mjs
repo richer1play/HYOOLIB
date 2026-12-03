@@ -209,8 +209,24 @@ async function run(name, contextOptions, query = "") {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-7-music.png` });
   const musicOk = await page.evaluate(() => document.getElementById("music-chip").getAttribute("aria-label"));
-  await page.click("#music-chip");
-  reading.music = musicOk;
+  // 음악 코너(턴테이블) → 지금 곡 이름 → '다른 곡' 으로 넘기면 다른 곡 이름 (방금 곡은 다시 안 나옴)
+  await walkToSee(286, 150);
+  await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 10000 });
+  await tapWorld(286, 150);
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "음악 코너", null, { timeout: 10000 }).catch(async (e) => {
+    await page.screenshot({ path: `shots/${PREFIX}-${name}-7b-music-fail.png` });
+    throw e;
+  });
+  const song1 = await page.textContent("#m-song");
+  await page.click("#m-next");
+  await page.waitForFunction((s) => document.getElementById("m-song").textContent !== s, song1, { timeout: 12000 });
+  const song2 = await page.textContent("#m-song");
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-7b-music-sheet.png` });
+  if (!/^지금 흐르는 곡 · 「.+」$/.test(song1) || !/^지금 흐르는 곡 · 「.+」$/.test(song2)) problems.push(`[${name}] 음악 곡 이름: ${song1} → ${song2}`);
+  await page.click("#m-toggle");
+  await page.waitForFunction(() => !window.__hyu.music.playing, null, { timeout: 5000 });
+  await page.click("#sheet-close");
+  reading.music = `${musicOk} · ${song1.replace("지금 흐르는 곡 · ", "")} → 다른 곡 ${song2.replace("지금 흐르는 곡 · ", "")}`;
 
   // 8) 필사: 오늘의 시 두 줄 따라 쓰기 → 짧은 시 한 편을 끝까지 → 필사 노트
   await page.click("#copy-btn");

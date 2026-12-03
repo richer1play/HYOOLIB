@@ -205,6 +205,15 @@ export function loungeBackgroundHD(p: Px, xmas: boolean) {
     const a = (k / 8) * Math.PI * 2;
     p.rect(Math.round(rcx + Math.cos(a) * 52) - 1, Math.round(A(132) + Math.sin(a) * 14) - 1, 3, 3, "#d8b890");
   }
+  // 바닥 그림자 (입체감 3단계): 벽 밑 그늘 + 가구 밑 부드러운 그림자
+  p.wallBaseShade(x0, w);
+  for (const a of LOUNGE.armchairs) p.softShadow(A(a.x), A(a.y) + 9, 21, 6);
+  p.softShadow(A(LOUNGE.sofa.x) + A(LOUNGE.sofa.w) / 2, A(LOUNGE.sofa.y) + 20, A(LOUNGE.sofa.w) / 2 + 8, 6);
+  p.softShadow(A(LOUNGE.coffee.x) + A(LOUNGE.coffee.w) / 2, A(LOUNGE.coffee.y) + 16, A(LOUNGE.coffee.w) / 2 + 6, 5);
+  p.softShadow(A(LOUNGE.bar.x) + A(LOUNGE.bar.w) / 2, A(LOUNGE.bar.y) + 35, A(LOUNGE.bar.w) / 2 + 7, 6);
+  p.softShadow(A(LOUNGE.lamp.x), A(LOUNGE.lamp.y) + 1, 11, 3);
+  p.softShadow(A(LOUNGE.goods.x) + 25, A(LOUNGE.goods.y) + 45, 31, 5);
+  p.softShadow(A(LOUNGE.plant.x) + 10, A(LOUNGE.plant.y) + 40, 15, 4);
 }
 
 /** 벽난로 불꽃 (빛을 덮은 뒤에 그림, 매 장면) */

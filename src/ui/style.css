@@ -769,3 +769,4 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 
 /* 개인정보 처리방침 */
 .policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }
+.now-song { color: var(--lamp); }

@@ -61,6 +61,16 @@ export class Px {
       this.hline(cx - half, cy + dy, half * 2 + 1, c);
     }
   }
+  /** 부드러운 바닥 그림자 (입체감 3단계): 겹친 타원 3단, 가운데일수록 진함 */
+  softShadow(cx: number, cy: number, rx: number, ry: number, a = 0.2) {
+    const c = `rgba(30,15,8,${(a / 3).toFixed(3)})`;
+    for (const k of [1, 0.78, 0.56]) this.ellipse(Math.round(cx), Math.round(cy), Math.round(rx * k), Math.max(1, Math.round(ry * k)), c);
+  }
+  /** 벽이 바닥과 만나는 곳의 그늘 (벽에서 멀어질수록 옅게) */
+  wallBaseShade(x: number, w: number) {
+    this.rect(x, 111, w, 4, "rgba(20,10,5,0.12)");
+    this.rect(x, 115, w, 5, "rgba(20,10,5,0.06)");
+  }
   /** 다각형 채우기 (칸 가운데가 안에 있으면 칠함) */
   poly(pts: [number, number][], c: string) {
     const ys = pts.map((p) => p[1]);

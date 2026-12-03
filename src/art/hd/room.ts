@@ -292,6 +292,15 @@ export function drawBackgroundHD(p: Px, opts: { xmas?: boolean } = {}) {
   // 입구 매트
   p.rect(210, 276, 60, 12, K.cushion);
   p.rect(212, 278, 56, 10, "#c05a50");
+  // 바닥 그림자 (입체감 3단계): 벽 밑 그늘 + 가구 밑 부드러운 그림자 (가구는 이 위에 그려짐)
+  p.wallBaseShade(0, RW);
+  for (const t of TABLES) p.softShadow(A(t.x) + A(t.w) / 2, A(t.y) + 33, A(t.w) / 2 + 8, 8);
+  p.softShadow(A(PROPS.stand.x) + 39, A(PROPS.stand.y) + 62, 46, 7);
+  p.softShadow(A(PROPS.music.x) + 33, A(PROPS.music.y) + 41, 40, 6);
+  p.softShadow(A(PROPS.plantL.x) + 10, A(PROPS.plantL.y) + 40, 15, 4);
+  if (opts.xmas) p.softShadow(TREE.cx, TREE.base, 26, 5);
+  else p.softShadow(A(PROPS.plantR.x) + 10, A(PROPS.plantR.y) + 40, 15, 4);
+  p.softShadow(A(PROPS.donate.x) + 11, A(PROPS.donate.y) + 22, 15, 3);
   // 라운지와 칸막이 벽
   loungeBackgroundHD(p, !!opts.xmas);
   partitionHD(p);

@@ -145,7 +145,24 @@ export class View {
     ctx.rect(bx0, 0, bw, Math.round(ROOM_H * scale));
     ctx.clip();
     ctx.drawImage(art, 0, 0, ART_W * this.artScale, ART_H * this.artScale);
+    ctx.restore();
 
+    // 가장자리 살짝 어둡게 (입체감 3단계): 지금 보이는 방 부분의 네 귀퉁이로 갈수록, 이름표는 그 위에
+    const left = Math.max(0, this.offX - sx + bx0);
+    const right = Math.min(this.canvas.width, this.offX - sx + bx0 + bw);
+    const top = Math.max(0, this.offY - sy);
+    const bottom = Math.min(this.canvas.height, this.offY - sy + Math.round(ROOM_H * scale));
+    if (right > left && bottom > top) {
+      ctx.save();
+      ctx.translate((left + right) / 2, (top + bottom) / 2);
+      ctx.scale((right - left) / 2, (bottom - top) / 2);
+      ctx.fillStyle = VIGNETTE(ctx);
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(this.offX - sx, this.offY - sy);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     const fontPx = Math.round(12 * this.dpr);
@@ -168,6 +185,17 @@ export class View {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
   }
+}
+
+/** 가장자리 어둡게: 가운데 반지름 1 기준 타원 (한 번만 만듦) */
+let vignette: CanvasGradient | null = null;
+function VIGNETTE(ctx: CanvasRenderingContext2D): CanvasGradient {
+  if (!vignette) {
+    vignette = ctx.createRadialGradient(0, 0, 0.62, 0, 0, Math.SQRT2);
+    vignette.addColorStop(0, "rgba(14,8,18,0)");
+    vignette.addColorStop(1, "rgba(14,8,18,0.32)");
+  }
+  return vignette;
 }
 
 function clamp(v: number, lo: number, hi: number) {

@@ -111,6 +111,25 @@ export class View {
     return x >= this.bounds.x0 && x < this.bounds.x1 && !this.next;
   }
 
+  /** 위아래 흐림 띠(#dof-top, #dof-bottom)를 지금 보이는 방 부분의 위·아래 끝에 맞춤 (기기 px → CSS px, 바뀔 때만) */
+  private dof: (HTMLElement | null)[] | null = null;
+  private dofKey = "";
+  private placeDof(l: number, r: number, t: number, b: number) {
+    this.dof ??= [document.getElementById("dof-top"), document.getElementById("dof-bottom")];
+    const [topEl, botEl] = this.dof;
+    if (!topEl || !botEl) return;
+    const key = `${l}|${r}|${t}|${b}`;
+    if (key === this.dofKey) return;
+    this.dofKey = key;
+    const k = 1 / this.dpr;
+    const w = Math.max(0, r - l) * k;
+    const h = Math.max(0, b - t) * k;
+    const top = Math.round(h * 0.13);
+    const bot = Math.round(h * 0.1);
+    Object.assign(topEl.style, { left: `${l * k}px`, width: `${w}px`, top: `${t * k}px`, height: `${top}px` });
+    Object.assign(botEl.style, { left: `${l * k}px`, width: `${w}px`, top: `${b * k - bot}px`, height: `${bot}px` });
+  }
+
   /** 화면 터치 위치(CSS px) → 방 좌표 */
   toWorld(clientX: number, clientY: number): Point {
     const rect = this.canvas.getBoundingClientRect();
@@ -152,6 +171,7 @@ export class View {
     const right = Math.min(this.canvas.width, this.offX - sx + bx0 + bw);
     const top = Math.max(0, this.offY - sy);
     const bottom = Math.min(this.canvas.height, this.offY - sy + Math.round(ROOM_H * scale));
+    this.placeDof(left, right, top, bottom);
     if (right > left && bottom > top) {
       ctx.save();
       ctx.translate((left + right) / 2, (top + bottom) / 2);

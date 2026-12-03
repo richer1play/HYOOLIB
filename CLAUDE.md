@@ -25,7 +25,7 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
   catalog.json / .ts    서가 작품 목록 (지금은 저작권이 가장 확실한 김소월 「진달래꽃」 한 편만, 서버는 이 id 만 "읽는 중"으로 전달)
   stand.ts              신간 매대 목록 형식 (신간·베스트·스테디 = 도서관 대출 순위, 제목·저자·출판사·연도만)
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드
-src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR)
+src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR. 개인정보 보호책임자 연락처 PRIVACY_CONTACT)
 src/ads.ts              광고 자리 (신간 매대·라운지 바·독서 소품). 계약한 광고를 ADS 에 기간과 함께 한 줄씩 → 푸시
 src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미 머리 6종, room 열람실·조명 지도, lounge 라운지·칸막이·문)
 src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, icons, room) — 입장 초상·아이콘에 사용
@@ -37,14 +37,15 @@ src/state/              브라우저 저장(날마다 머문 시간·도장), �
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi 8곡(SONGS, 약 3분씩 무작위·다른 곡 버튼, 음원 파일 없음) + 빗소리
 src/ui/                 market.ts(광고 칸·신간 매대 목록), 화면 UI 스타일, 글꼴(갈무리11 하나만), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트·기록 카드(photo.ts, 링크 없이 날짜·시각), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts)
 public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
+public/licenses.txt     오픈소스 라이선스 안내 (갈무리 글꼴 OFL·uqr MIT), 개인정보 처리방침 아래 링크
 public/manifest.webmanifest  홈 화면에 추가 (아이콘: python3 scripts/icons.py)
 public/books/<id>.json  서가 작품 본문 (scripts/fetch-books.py 로 위키문헌에서 받음, 출처·라이선스 포함)
 worker/index.ts         Cloudflare Worker: /ws, /api/rooms, /api/stand, /api/feedback(의견·광고 문의), /feedback(운영자 의견함), /feedback/stats(통계) 만 처리, 나머지는 정적 파일
 worker/room.ts          열람실 Durable Object (방 하나 = 객체 하나, 절전 WebSocket)
 worker/lobby.ts         안내 데스크 Durable Object 하나: 관별 인원·오늘 발걸음·함께 옮겨 적은 줄(GET /api/rooms), 의견함(180일 뒤 삭제), 신간 매대 목록
 worker/stand.ts         도서관 정보나루 인기대출도서 받아 오기 (하루 한 번, 비밀값 LIBRARY_KEY)
-worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV,
-                        주간 보고 (매주 월 9시 예약 실행 wrangler.jsonc triggers → 지난 7일 분석 + 백업 12주, '지금 만들기' 버튼)
+worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 날짜별 숫자(이름 없이)를 계속 쌓고 핵심 가설 판정, 후원 기록, CSV·백업 내려받기
+                        (자동 예약 실행 없음: 운영자가 통계를 보고 Claude 에게 분석을 부탁한다)
 scripts/                점검 스크립트 (아래 명령 참고)
 docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md), 비상 대응 안내서 (OPERATIONS.md: 코드 되돌리기·데이터 시점 복구·비밀값 교체)
 ```
@@ -57,7 +58,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
 - `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장 → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악(지금 곡·다른 곡) → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(차 한 잔) → 독서 소품 진열대 → 광고 문의 → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 의견 보내기 → 관 목록 → 함께 읽는 시간
-- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV·주간 보고 --test-scheduled) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
+- `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV) + 라운지 이동 + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면
 - `node scripts/lofi-preview.mjs 60 [곡 번호 0~7]` — lofi 60초 미리듣기 파일(shots/lofi-preview[-번호].wav) + 소리 크기 점검 (곡을 고치면 8곡 모두 잘림 없는지)
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
@@ -104,4 +105,5 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 광고: 맨 앞 '광고' 표시, 글자만, 그 자리를 누른 사람에게만. 광고주 글은 게시 허락을 받고 src/ads.ts 에 기간과 함께. 점검은 `?ads=sample`.
   광고가 없는 자리에는 '광고 예시' 한 칸(AD_EXAMPLES, 링크 없음)이 보이고, 광고를 넣으면 저절로 사라진다.
 - 서가에 작품을 넣을 때: 작가 사망 연도로 저작권 만료를 확인하고 catalog.json 에 추가 → fetch-books.py → 읽기 화면에서 본문 확인.
+- 화면에 들어가는 외부 라이브러리·글꼴을 추가하면 public/licenses.txt 에 저작권 표시와 라이선스를 덧붙인다 (법률 검토: docs/PLAN.md 17단계).
 - 사용자와는 한국어로 소통한다.

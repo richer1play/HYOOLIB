@@ -163,6 +163,26 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   cursor: pointer;
 }
 
+/* 화면 위아래 살짝 흐리게 (입체감 4단계): 보이는 방의 위·아래 띠 뒤만 흐림, 위치는 View 가 맞춤 */
+.dof {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(0.9px);
+  backdrop-filter: blur(0.9px);
+}
+#dof-top {
+  -webkit-mask-image: linear-gradient(#000, transparent);
+  mask-image: linear-gradient(#000, transparent);
+}
+#dof-bottom {
+  -webkit-mask-image: linear-gradient(transparent, #000);
+  mask-image: linear-gradient(transparent, #000);
+}
+
 #toast {
   position: absolute;
   left: 50%;
@@ -770,3 +790,4 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 /* 개인정보 처리방침 */
 .policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }
 .now-song { color: var(--lamp); }
+.soon a { color: inherit; white-space: nowrap; }

@@ -368,6 +368,19 @@ async function run(name, contextOptions, query = "") {
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "개인정보 처리방침");
   const privacy = await page.evaluate(() => document.querySelectorAll("#sheet-body .policy li").length);
   if (privacy < 5) problems.push(`[${name}] 개인정보 처리방침 항목 ${privacy}개`);
+  // 법에서 정한 항목(보호책임자·국외 이전·권리·구제)과 오픈소스 라이선스 안내(글꼴 OFL·uqr MIT)
+  const policy = await page.evaluate(async () => {
+    const body = document.getElementById("sheet-body");
+    const need = ["보관 기간", "국외 이전", "이용자의 권리", "개인정보 보호책임자", "도움받을 곳"].filter((w) => !body.textContent.includes(w));
+    const a = body.querySelector('a[href="/licenses.txt"]');
+    if (!a) return `오픈소스 라이선스 링크 없음 ${need.join(",")}`;
+    const r = await fetch(a.href);
+    const t = await r.text();
+    const lic = r.ok && t.includes("SIL Open Font License") && t.includes("MIT License") && t.includes("갈무리") ? "" : `라이선스 파일 이상(${r.status})`;
+    return [need.length ? `빠진 항목 ${need.join(",")}` : "", lic].filter(Boolean).join(" ") || "ok";
+  });
+  if (policy !== "ok") problems.push(`[${name}] 개인정보 처리방침: ${policy}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b5-privacy.png` });
   await page.keyboard.press("Escape");
 
   // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")

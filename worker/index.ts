@@ -10,7 +10,7 @@
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
 import type { Feedback } from "./lobby";
-import { statsCsv, statsPage, weekReportText, weekReportsHtml } from "./stats";
+import { statsCsv, statsPage } from "./stats";
 
 export { Room } from "./room";
 export { Lobby } from "./lobby";
@@ -37,10 +37,14 @@ function sameOrigin(request: Request, url: URL): boolean {
   }
 }
 
-/** 보낸 곳 주소를 알아볼 수 없게 줄인 값 (빈도 제한용, 저장하지 않음) */
-async function whoHash(request: Request): Promise<string> {
+/**
+ * 보낸 곳 주소를 알아볼 수 없게 줄인 값 (빈도 제한용, 저장하지 않음).
+ * 비밀값을 섞어서, 주소 목록을 하나씩 넣어 보는 방법으로도 거꾸로 찾을 수 없게 한다.
+ */
+async function whoHash(request: Request, env: Env): Promise<string> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "local";
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hyu:" + ip));
+  const salt = (env as Env & MailEnv).FEEDBACK_KEY ?? "";
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`hyu-who:${salt}:${ip}`));
   return [...new Uint8Array(d).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -204,7 +208,7 @@ export default {
       }
       const fb = parseFeedback(body);
       if (!fb) return json({ ok: false, reason: "bad" }, 400);
-      const { r, mail } = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request));
+      const { r, mail } = await env.LOBBY.getByName("lobby").addFeedback(fb, await whoHash(request, env));
       if (r === "ok" && mail) ctx.waitUntil(mailFeedback(env, fb, url.host));
       return json({ ok: r === "ok", reason: r }, r === "ok" ? 200 : r === "dup" ? 409 : 429);
     }
@@ -233,30 +237,15 @@ export default {
           const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
           msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
         }
-        const [{ days, today, stand }, weekly] = await Promise.all([lobby.statsDays(400), lobby.weeklyList(12)]);
+        const { days, today, stand } = await lobby.statsDays(400);
         if (url.pathname.endsWith(".csv")) {
           return new Response(statsCsv(days), {
             headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
           });
         }
-        return page(statsPage(days, today, stand, msg, weekReportsHtml(weekly.reports, weekly.backups)));
-      }
-      if (url.pathname === "/feedback/weekly" && request.method === "POST") {
-        // 운영자가 '지금 만들기' 를 누름 (보통은 매주 월요일 오전 9시 예약 실행이 만든다. 같은 주는 한 번만)
-        const { report, fresh } = await lobby.weekly();
-        if (fresh) ctx.waitUntil(sendMail(env as Env & MailEnv, `[휴앤서관 주간 보고] ${report.start} ~ ${report.end}`, `${weekReportText(report)}\n\n— 자세히: 통계 페이지 /feedback/stats`));
-        return new Response(null, { status: 303, headers: { location: "/feedback/stats", ...PAGE_SEC } });
+        return page(statsPage(days, today, stand, msg));
       }
       if (url.pathname === "/feedback/backup") {
-        const week = url.searchParams.get("week");
-        if (week) {
-          // 매주 자동으로 남긴 백업
-          const wb = await lobby.weekBackup(week);
-          if (!wb) return page("그 주의 백업이 없어요.", 404);
-          return new Response(JSON.stringify(wb, null, 1), {
-            headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-backup-week-${week}.json"`, ...PAGE_SEC },
-          });
-        }
         const b = await lobby.exportBackup();
         const day = new Date(b.at + 9 * 3600_000).toISOString().slice(0, 10);
         return new Response(JSON.stringify(b, null, 1), {
@@ -300,7 +289,7 @@ export default {
       if (!secret) return page("의견함 비밀값(FEEDBACK_KEY)이 아직 설정되지 않았어요.", 404);
       // 비밀값은 주소로 받지 않는다 (방문 기록·공유·화면 캡처에 남을 수 있어서). 주소에 붙어 오면 지운 주소로 보낸다
       if (url.searchParams.has("key")) return new Response(null, { status: 303, headers: { location: "/feedback", ...PAGE_SEC } });
-      const who = await whoHash(request);
+      const who = await whoHash(request, env);
       const f = fails.get(who);
       const token = await sessionToken(secret);
       // 이미 들어온 사람(쿠키)은 그대로 목록을 본다. 잠금은 비밀값을 넣어 보는 쪽에만 (같은 곳의 다른 사람이 틀려도 운영자는 안 막힘)
@@ -351,18 +340,7 @@ export default {
     forward.searchParams.set("room", String(n));
     // 같은 곳(주소 요약)에서 한 열람실에 너무 많이 붙지 못하게 열람실에 알려 줌. 보낸 사람이 꾸밀 수 없도록 여기서 덮어씀
     const fwd = new Request(forward, request);
-    fwd.headers.set("x-hyu-who", await whoHash(request));
+    fwd.headers.set("x-hyu-who", await whoHash(request, env));
     return env.ROOMS.getByName(`room-${n}`).fetch(fwd);
-  },
-  /** 매주 월요일 오전 9시(한국 시각, wrangler.jsonc triggers): 지난 7일 분석 + 백업 → 통계 페이지 '주간 보고' (메일 설정이 있으면 메일로도) */
-  async scheduled(_controller, env, ctx): Promise<void> {
-    ctx.waitUntil(
-      (async () => {
-        const { report, fresh } = await env.LOBBY.getByName("lobby").weekly();
-        if (fresh) {
-          await sendMail(env as Env & MailEnv, `[휴앤서관 주간 보고] ${report.start} ~ ${report.end}`, `${weekReportText(report)}\n\n— 자세히: 통계 페이지 /feedback/stats`);
-        }
-      })(),
-    );
   },
 } satisfies ExportedHandler<Env>;

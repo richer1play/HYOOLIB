@@ -769,5 +769,10 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 
 /* 개인정보 처리방침 */
 .policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }
+.policy b { font-weight: normal; color: var(--lamp); }
+#guide-go { margin-top: 4px; }
+.check.agree { align-items: flex-start; word-break: keep-all; }
+.check.agree input { flex: none; margin-top: 0; }
+#entry-consent .link.inline { margin: 0; font-size: inherit; }
 .now-song { color: var(--lamp); }
 .soon a { color: inherit; white-space: nowrap; }

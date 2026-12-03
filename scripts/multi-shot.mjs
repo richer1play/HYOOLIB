@@ -102,6 +102,9 @@ async function enter(name, options, query = "") {
   await page.goto(BASE + "/" + query);
   await page.evaluate(() => document.fonts.ready);
   await page.click("#enter");
+  // 처음 들어오면 뜨는 이용 안내를 닫는다
+  await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 5000 });
+  await page.click("#guide-go");
   await page.waitForFunction(() => window.__hyu?.net.state === "online", null, { timeout: 15000 });
   const tapWorld = async (x, y) => {
     const p = await page.evaluate(([x, y]) => window.__hyu.view.toClient(x, y), [x, y]);

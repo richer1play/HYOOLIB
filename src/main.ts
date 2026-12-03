@@ -123,6 +123,8 @@ $("#together-hours").textContent = `함께 읽는 시간: 매일 ${togetherHours
 $("#entry-donate").addEventListener("click", () => openDonate());
 $("#entry-feedback").addEventListener("click", () => openFeedback());
 $("#entry-ad").addEventListener("click", () => openAdInquiry());
+$("#entry-guide").addEventListener("click", () => openGuide());
+$("#entry-privacy").addEventListener("click", () => openPrivacy());
 
 $("#enter").addEventListener("click", () => {
   unlockAudio();
@@ -135,6 +137,7 @@ $("#enter").addEventListener("click", () => {
     toast("열람실 불을 켜는 중…", 0);
     awake.start(); // 휴대폰 화면이 저절로 꺼지지 않게 (버튼을 누른 순간이라 허락됨)
     startRoom();
+    if (!guideSeen()) openGuide(); // 처음 온 사람에게만 이용 안내 (메뉴·입장 화면에서 언제든 다시)
     setTimeout(() => entry.setAttribute("hidden", ""), reduce ? 0 : 500);
   }, reduce ? 0 : 450);
 });
@@ -951,6 +954,7 @@ let lastFocus: HTMLElement | null = null;
 function openSheet(kind: string, title: string, body: string) {
   lastFocus = document.activeElement as HTMLElement | null;
   sheetKind = kind;
+  $("#sheet").dataset.kind = kind;
   $("#sheet-title").textContent = title;
   $("#sheet-body").innerHTML = body;
   $("#sheet").hidden = false;
@@ -1128,7 +1132,8 @@ function openAdInquiry(slot: AdSlot = "stand") {
      <input class="book-input" id="ai-brand" maxlength="40" placeholder="업체·브랜드 이름" aria-label="업체·브랜드 이름" />
      <input class="book-input" id="ai-contact" maxlength="${CONTACT_MAX}" placeholder="답장받을 연락처 (이메일 또는 전화)" aria-label="답장받을 연락처" autocomplete="email" />
      <textarea class="fb-text" id="ai-text" maxlength="400" placeholder="소개하고 싶은 책·상품과 원하는 기간을 적어 주세요" aria-label="문의 내용"></textarea>
-     <p class="soon">적어 주신 이름·연락처·내용은 광고 상담 답장에만 쓰고, 받은 날부터 ${FEEDBACK_KEEP_DAYS}일이 지나면 지워요. <button type="button" class="link inline" id="ai-privacy">개인정보 처리방침</button></p>
+     <label class="check agree"><input type="checkbox" id="ai-agree" /> <span>업체 이름·연락처·내용을 광고 상담 답장에만 쓰고 ${FEEDBACK_KEEP_DAYS}일 뒤 지우는 데 동의해요 (동의하지 않으면 문의를 보낼 수 없어요)</span></label>
+     <p class="soon"><button type="button" class="link inline" id="ai-privacy">개인정보 처리방침</button></p>
      <div class="row"><button type="button" class="primary" id="ai-send">문의 보내기</button></div>`,
   );
   const segs = document.querySelectorAll<HTMLButtonElement>("#sheet [data-slot]");
@@ -1146,9 +1151,12 @@ function openAdInquiry(slot: AdSlot = "stand") {
   brand.focus();
   const send = $<HTMLButtonElement>("#ai-send");
   send.addEventListener("click", async () => {
-    const missing = !brand.value.trim() ? brand : contact.value.trim().length < 3 ? contact : !text.value.trim() ? text : null;
+    const agree = $<HTMLInputElement>("#ai-agree");
+    const missing = !brand.value.trim() ? brand : contact.value.trim().length < 3 ? contact : !text.value.trim() ? text : !agree.checked ? agree : null;
     if (missing) {
-      toast(missing === brand ? "업체·브랜드 이름을 적어 주세요." : missing === contact ? "답장받을 연락처를 적어 주세요." : "문의 내용을 적어 주세요.");
+      toast(
+        missing === brand ? "업체·브랜드 이름을 적어 주세요." : missing === contact ? "답장받을 연락처를 적어 주세요." : missing === text ? "문의 내용을 적어 주세요." : "연락처를 답장에 쓰는 데 동의해 주세요.",
+      );
       missing.focus();
       return;
     }
@@ -1170,30 +1178,66 @@ function openAdInquiry(slot: AdSlot = "stand") {
   });
 }
 
-/** 개인정보 처리방침 (개인정보 보호법 30조·시행령 31조의 항목을 짧게) */
+// ── 이용 안내: 처음 들어온 사람에게 한 번, 메뉴·입장 화면에서 언제든 다시 ──
+
+const GUIDE_KEY = "hyu.guide.v1";
+function guideSeen(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function openGuide() {
+  try {
+    localStorage.setItem(GUIDE_KEY, "1");
+  } catch {
+    /* 저장이 막힌 브라우저: 다음에 또 보여도 괜찮다 */
+  }
+  openSheet(
+    "guide",
+    "휴앤서관 이용 안내",
+    `<p>혼자 읽지만 혼자가 아닌, 조용한 온라인 도서관이에요.</p>
+     <h3 class="shelf-group">왜 휴앤서관인가요?</h3>
+     <ul class="policy guide">
+       <li><b>함께라서 집중돼요.</b> 같은 열람실에서 누군가 읽고 공부하는 모습이 보이면 딴짓이 줄고 오래 앉아 있게 돼요.</li>
+       <li><b>조용해요.</b> 채팅도 알림도 없어요. 손 흔들기와 차 한 잔으로만 인사해요.</li>
+       <li><b>가볍고 무료예요.</b> 가입·설치 없이 링크 하나로 들어와요.</li>
+       <li><b>꾸준함이 쌓여요.</b> 하루 10분 머물면 도장이 찍히고, 모으면 새 옷이 열려요. 집중 타이머와 lofi 라디오도 있어요.</li>
+     </ul>
+     <h3 class="shelf-group">이렇게 써요</h3>
+     <ul class="policy guide">
+       <li><b>걷기·앉기</b>: 바닥을 누르면 걷고, 빈 의자를 누르면 앉아요. 앉은 뒤 아래에서 '책 읽는 중' 같은 상태를 골라요.</li>
+       <li><b>위쪽 줄</b>: 오늘 머문 시간 · ♫ 라디오 · 집중 타이머 · ≡ 메뉴</li>
+       <li><b>둘러보기</b>: 신간 매대·서가(읽기·필사)·음악 코너·창밖을 눌러 보세요. 오른쪽 문 너머는 라운지예요.</li>
+       <li><b>인사</b>: '인사'는 모두에게 손 흔들기. 사람을 누르면 차도 건넬 수 있어요.</li>
+       <li><b>함께 읽는 시간</b>: 매일 ${togetherHoursText()}, 모두 같은 시 한 편을 읽어요.</li>
+     </ul>
+     <button type="button" class="primary" id="guide-go">열람실 둘러보기</button>
+     <p class="soon">이 안내는 ≡ 메뉴의 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
+  );
+  $("#sheet").scrollTop = 0; // 버튼에 초점이 가도 처음(왜 휴앤서관인지)부터 보이게
+  $("#guide-go").addEventListener("click", () => closeSheet());
+}
+
+/** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 들어오면 동의한 것으로 봄 (입장 화면에 안내) */
 function openPrivacy() {
-  const officer = PRIVACY_CONTACT ? `운영자 (${PRIVACY_CONTACT})` : "운영자 (연락은 메뉴의 '의견 보내기')";
+  const officer = PRIVACY_CONTACT ? `운영자 · ${PRIVACY_CONTACT}` : "운영자 · 메뉴의 '의견 보내기'";
   openSheet(
     "privacy",
     "개인정보 처리방침",
     `<ul class="policy">
-       <li><b>1. 받는 것과 쓰는 곳</b>: 휴앤서관은 가입이 없어요. 이름·전화번호·메일을 묻지 않아요.
-         <br>· 광고 문의: 업체·브랜드 이름, 답장받을 연락처, 문의 내용 → 광고 상담 답장에만 써요.
-         <br>· 의견 보내기: 적은 글만 받아요 → 서비스를 고치는 데만 써요.
-         <br>· 열람실: 정해진 목록의 별명, 꾸미기 번호, 자리, 상태만 주고받고, 나가면 남지 않아요.
-         <br>· 운영 통계: 이름 없이 숫자만 세요(들어온 수, 머문 시간, 휴대폰·컴퓨터, 어디서 왔는지는 스레드·인스타 같은 사이트 종류만, 처음인지 다시 왔는지, 매대·바·진열대·후원·광고를 누른 수). 누가 무엇을 했는지는 알 수 없어요.
-         <br>· 접속 주소(IP): 한곳에서 너무 많이 들어오거나 보내는 것을 막으려고, 알아볼 수 없게 바꾼 값을 잠깐 쓰고 저장하지 않아요.</li>
-       <li><b>2. 보관 기간과 지우기</b>: 의견과 광고 문의는 받은 날부터 ${FEEDBACK_KEEP_DAYS}일이 지나면 저절로 지워져요(되살릴 수 없게 삭제). 열람실에서 주고받은 것은 나가면 바로 사라져요. 통계 숫자는 개인을 알 수 없는 값이라 계속 보관해요.</li>
-       <li><b>3. 다른 곳에 주기</b>: 다른 사람·업체에 주지 않아요. 광고를 누르면 광고주 사이트로 가고, 그곳의 개인정보 처리는 그 업체의 방침을 따라요.</li>
-       <li><b>4. 맡기는 곳과 국외 이전</b>: 서버와 저장은 Cloudflare, Inc.(미국, privacyquestions@cloudflare.com)에 맡겨요. 의견·광고 문의를 보내는 순간 인터넷으로 Cloudflare 의 전 세계 데이터센터(미국 등)에 저장되고, 위 보관 기간이 지나면 지워져요. 원하지 않으면 의견·광고 문의를 보내지 않으면 되고, 열람실 이용에는 아무 차이가 없어요.</li>
-       <li><b>5. 자동으로 저장되는 것</b>: 별명·꾸미기·열람 기록·타이머 설정·처음 온 날은 이 기기 브라우저 저장소에만 있고 운영자에게 오지 않아요. 브라우저 설정에서 사이트 데이터를 지우면 함께 지워져요. 쿠키는 운영자 의견함 로그인에만 써요.</li>
-       <li><b>6. 안전하게 지키는 방법</b>: 모든 연결은 암호화(HTTPS)하고, 의견함은 운영자 비밀값으로만 열리며 여러 번 틀리면 잠겨요. 보관 기간이 지난 것은 저절로 지워요.</li>
-       <li><b>7. 이용자의 권리</b>: 보낸 의견·문의를 보거나 고치거나 지워 달라고, 처리를 멈춰 달라고 언제든 요청할 수 있어요. 아래 연락처로 알려 주시면 바로 처리해요.</li>
-       <li><b>8. 개인정보 보호책임자</b>: ${officer}</li>
-       <li><b>9. 도움받을 곳</b>: 개인정보분쟁조정위원회 1833-6972 · 개인정보침해신고센터 118 · 대검찰청 1301 · 경찰청 182</li>
-       <li>만 14세 미만 아이의 개인정보는 따로 받지 않아요. 이 방침이 바뀌면 이 화면에서 알려 드려요.</li>
+       <li><b>가입이 없어요.</b> 이름·전화번호·메일을 묻지 않아요. 별명·꾸미기·열람 기록은 이 기기 브라우저에만 저장돼요.</li>
+       <li><b>받는 것</b>: 의견(적은 글만), 광고 문의(업체 이름·연락처·내용 → 답장에만), 이름 없는 이용 숫자(들어온 수·머문 시간·기기 종류·누른 수). 접속 주소는 저장하지 않아요.</li>
+       <li><b>보관 기간</b>: 의견·광고 문의는 ${FEEDBACK_KEEP_DAYS}일 뒤 저절로 지워져요. 열람실에서 주고받은 것은 나가면 사라져요.</li>
+       <li><b>맡기는 곳·국외 이전</b>: Cloudflare, Inc.(미국) 서버에 저장해요. 다른 곳에 주거나 팔지 않아요.</li>
+       <li><b>이용자의 권리</b>: 보낸 글을 보거나 지워 달라고 언제든 요청할 수 있어요.</li>
+       <li><b>안전 조치</b>: 모든 연결은 암호화(HTTPS)하고, 의견함은 운영자만 열 수 있어요. 방문자에게는 쿠키를 쓰지 않아요.</li>
+       <li><b>개인정보 보호책임자</b>: ${officer}</li>
+       <li><b>도움받을 곳</b>: 개인정보침해신고센터 118 · 개인정보분쟁조정위원회 1833-6972</li>
      </ul>
-     <p class="soon">2026년 12월 3일부터 적용 (이전: 2026년 12월 2일) · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
+     <p class="soon">휴앤서관에 들어오면 이 방침에 동의한 것으로 봐요. 만 14세 미만의 정보는 따로 받지 않아요. 바뀌면 이 화면에서 알려요. 2026년 12월 4일부터 적용 · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
   );
 }
 
@@ -1218,6 +1262,7 @@ function openMenu() {
     "menu",
     "휴앤서관",
     `<div class="menu-list">
+       <button type="button" id="mn-guide">이용 안내 <span class="meta">휴앤서관 쓰는 법</span></button>
        <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
        <button type="button" id="mn-fb">의견 보내기 <span class="meta">운영자에게</span></button>
        <button type="button" id="mn-donate">휴앤서관 후원 <span class="meta">카카오페이</span></button>
@@ -1237,6 +1282,7 @@ function openMenu() {
     await awake.set(!awake.on);
     syncAwake();
   });
+  $("#mn-guide").addEventListener("click", () => openGuide());
   $("#mn-rec").addEventListener("click", () => openRecord());
   $("#mn-fb").addEventListener("click", () => openFeedback());
   $("#mn-donate").addEventListener("click", () => openDonate());

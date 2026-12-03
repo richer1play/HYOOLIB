@@ -68,8 +68,27 @@ async function run(name, contextOptions, query = "") {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
 
+  // 입장 화면: 이용 안내 링크 + "들어가면 개인정보 처리방침에 동의한 것으로" 안내
+  const entryConsent = await page.evaluate(() => ({
+    guide: !!document.getElementById("entry-guide"),
+    consent: document.getElementById("entry-consent")?.textContent.includes("동의한 것으로") && !!document.querySelector("#entry-consent #entry-privacy"),
+  }));
+  if (!entryConsent.guide || !entryConsent.consent) problems.push(`[${name}] 입장 화면 안내: ${JSON.stringify(entryConsent)}`);
+
   await page.click("#enter");
   await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);
+  // 처음 들어오면 이용 안내가 뜬다 (왜 휴앤서관인지 + 쓰는 법)
+  await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 3000 });
+  const guide = await page.evaluate(() => {
+    const t = document.getElementById("sheet-body").textContent;
+    const need = ["왜 휴앤서관인가요", "함께라서 집중돼요", "채팅도 알림도 없어요", "무료", "도장", "이렇게 써요", "빈 의자", "라운지", "함께 읽는 시간", "이용 안내"].filter((w) => !t.includes(w));
+    const s = document.getElementById("sheet");
+    return { need, title: document.getElementById("sheet-title").textContent, fits: s.getBoundingClientRect().top >= 0 };
+  });
+  if (guide.title !== "휴앤서관 이용 안내" || guide.need.length || !guide.fits) problems.push(`[${name}] 이용 안내: ${JSON.stringify(guide)}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-1b-guide.png` });
+  await page.click("#guide-go");
+  await page.waitForFunction(() => document.getElementById("sheet").hidden);
 
   // 보이는 화면 안의 방 좌표를 눌러 주는 도우미
   const tapWorld = async (x, y) => {
@@ -357,6 +376,10 @@ async function run(name, contextOptions, query = "") {
   await page.fill("#ai-brand", "시험 공방");
   await page.fill("#ai-contact", "test@example.com");
   await page.fill("#ai-text", "책갈피를 한 달 소개하고 싶어요.");
+  // 연락처를 받으니 동의 체크가 있어야 보낼 수 있다
+  await page.click("#ai-send");
+  await page.waitForFunction(() => document.getElementById("toast").textContent.includes("동의해 주세요"), null, { timeout: 3000 });
+  await page.check("#ai-agree");
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b4-adask.png` });
   let adask = "실제 사이트: 보내기는 건너뜀";
   if (!SITE) {
@@ -371,7 +394,7 @@ async function run(name, contextOptions, query = "") {
   // 법에서 정한 항목(보호책임자·국외 이전·권리·구제)과 오픈소스 라이선스 안내(글꼴 OFL·uqr MIT)
   const policy = await page.evaluate(async () => {
     const body = document.getElementById("sheet-body");
-    const need = ["보관 기간", "국외 이전", "이용자의 권리", "개인정보 보호책임자", "도움받을 곳"].filter((w) => !body.textContent.includes(w));
+    const need = ["보관 기간", "국외 이전", "이용자의 권리", "개인정보 보호책임자", "도움받을 곳", "동의한 것으로"].filter((w) => !body.textContent.includes(w));
     const a = body.querySelector('a[href="/licenses.txt"]');
     if (!a) return `오픈소스 라이선스 링크 없음 ${need.join(",")}`;
     const r = await fetch(a.href);
@@ -407,6 +430,13 @@ async function run(name, contextOptions, query = "") {
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10c2-card.png` });
   await page.keyboard.press("Escape");
   const record = `위쪽 기록 "${recLabel.trim()}" → 도장 ${stampsShown}개 보임 → 카드 ${card}`;
+  // 이용 안내는 메뉴에서 언제든 다시 (다시 들어와도 저절로 뜨지 않음: 이미 봤음)
+  await page.click("#menu-chip");
+  await page.click("#mn-guide");
+  await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 3000 });
+  const guideAgain = await page.evaluate(() => localStorage.getItem("hyu.guide.v1"));
+  if (guideAgain !== "1") problems.push(`[${name}] 이용 안내를 본 기록이 없음: ${guideAgain}`);
+  await page.keyboard.press("Escape");
   await page.click("#menu-chip");
   await page.click("#mn-fb");
   await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "의견 보내기");

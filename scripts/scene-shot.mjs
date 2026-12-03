@@ -20,6 +20,7 @@ await server.listen();
 mkdirSync("shots", { recursive: true });
 const browser = await pw.chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+await page.addInitScript(() => localStorage.setItem("hyu.guide.v1", "1")); // 이용 안내는 이미 본 것으로
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 

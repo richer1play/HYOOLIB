@@ -84,6 +84,7 @@ await page.addInitScript(() => {
   const days = {};
   for (const d of [2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17]) days[`2026-12-${String(d).padStart(2, "0")}`] = 1500;
   localStorage.setItem("hyu.days.v1", JSON.stringify(days));
+  localStorage.setItem("hyu.guide.v1", "1"); // 이용 안내는 이미 본 것으로
   localStorage.setItem("hyu.profile.v1", JSON.stringify({ look: { style: 0, hair: 2, cloth: 6 }, nickname: "몽글몽글한 책갈피" }));
 });
 await page.clock.install({ time: new Date("2026-12-18T22:00:00+09:00") });

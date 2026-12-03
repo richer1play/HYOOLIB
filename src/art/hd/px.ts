@@ -1,5 +1,5 @@
 // HD 픽셀 붓 (480x288 그림용). 모든 도형을 안티앨리어싱 없이 칸 단위로 칠한다.
-// 시안 페이지(src/styles)도 이것을 쓴다.
+// (예전 시안 페이지 src/styles 는 2026-12-04 정리하며 지움)
 
 export function rng(seed: number) {
   let a = seed >>> 0;

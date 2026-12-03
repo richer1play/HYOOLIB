@@ -5,7 +5,8 @@
 서가 작품 본문은 저작권이 끝난 작품이며 출처와 라이선스는 각 작품 화면에 적혀 있습니다.
 
 1. 갈무리11 글꼴 (Galmuri 2.40.3) — https://github.com/quiple/galmuri
-   SIL Open Font License 1.1 · 글꼴 파일을 바꾸지 않고 그대로 씁니다.
+   SIL Open Font License 1.1 · 빨리 열리도록 쓰는 글자(영문·부호·한글 2,350자 등)만 남긴 판을 씁니다.
+   글자 모양은 바꾸지 않았고, 저작권 표시와 라이선스는 글꼴 파일 안에 그대로 있습니다.
 2. uqr 0.1 (QR 코드 만들기) — https://github.com/unjs/uqr
    MIT License
 

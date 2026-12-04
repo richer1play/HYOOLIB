@@ -1,5 +1,5 @@
 // 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머 → 서가 → 음악
-// → 필사 → 사진 → 후원함(QR 읽기) → 라운지(소파) → 나의 기록 → 의견 보내기 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
+// → 필사 → 사진 → 후원함(QR 읽기) → 라운지(소파) → 바 → 소품 → 지도(신간 매대로 걸어가기) → 나의 기록 → 의견 보내기 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
 // 사용: npm run shot:app                 → 내 컴퓨터의 개발 서버를 점검, shots/app-*.png
 //      npm run shot:live                → 배포된 실제 사이트를 점검, shots/live-*.png
 import { createServer } from "vite";
@@ -457,6 +457,29 @@ async function run(name, contextOptions, query = "") {
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10b5-privacy.png` });
   await page.keyboard.press("Escape");
 
+  // 10-2-3) 왼쪽 위 미니맵 → 큰 지도 → '신간 매대' 이름표: 라운지에서 문을 지나 열람실 매대까지 걸어가 매대가 열린다
+  await page.click("#minimap");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent.includes("지도") && !document.getElementById("sheet").hidden, null, { timeout: 5000 });
+  const mapInfo = await page.evaluate(() => {
+    const sheet = document.getElementById("sheet");
+    const pins = [...document.querySelectorAll("#sheet-body .pin")];
+    const box = (el) => el.getBoundingClientRect();
+    // 이름표가 지도 상자 밖으로 나가지 않는지, 시트가 넘치지 않는지
+    const out = pins.filter((p) => {
+      const b = box(p.closest(".map-box"));
+      const r = box(p);
+      return r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1;
+    }).map((p) => p.textContent);
+    return { n: pins.length, names: pins.map((p) => p.textContent), out, over: sheet.scrollHeight - sheet.clientHeight };
+  });
+  if (mapInfo.n < 10 || !mapInfo.names.includes("신간 매대") || !mapInfo.names.includes("라운지 바")) problems.push(`[${name}] 큰 지도 이름표: ${mapInfo.names.join(",")}`);
+  if (mapInfo.out.length) problems.push(`[${name}] 지도 밖으로 나간 이름표: ${mapInfo.out.join(",")}`);
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10b6-map.png` });
+  await page.click('#sheet-body .pin[data-spot="stand"]');
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "신간 매대" && !document.getElementById("sheet").hidden, null, { timeout: 15000 });
+  const mapGo = `${mapInfo.n}곳 → ${await page.textContent("#room-name")} 신간 매대`;
+  await page.keyboard.press("Escape");
+
   // 10-3) 메뉴 → 나의 열람 기록, 의견 보내기 (개발 서버엔 받을 곳이 없으니 "보낼 수 없어요")
   // 아래 독의 '기록' 버튼 → 도장판 → 기록 카드 이미지
   // 휴대폰은 위쪽 '오늘 N분' 칩이 숨으니, 독 버튼 글자에 오늘 기록이 늘 보여야 한다 ("7/10분" 또는 도장 뒤 "43분")
@@ -541,7 +564,7 @@ async function run(name, contextOptions, query = "") {
   Object.assign(reading, {
     copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together,
     stand: standInfo.fallback ? "대출 순위 없음 → 서가 추천" : `${standInfo.rows}권 · 광고 ${standInfo.ad ? 1 : 0}${standInfo.example ? " · 예시 1" : ""}`,
-    bar, goods, adask,
+    bar, goods, adask, map: mapGo,
   });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();

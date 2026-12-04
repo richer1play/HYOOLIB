@@ -13,6 +13,7 @@ import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
 import { View, FILL } from "./game/view";
 import { overscanHD } from "./art/hd/overscan";
+import { MiniMap, buildMap } from "./ui/minimap";
 import { tapTarget, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
 import { Net } from "./net/client";
 import { describeSky, timeOfDay } from "./art/sky";
@@ -301,6 +302,8 @@ function startRoom() {
   let welcomed = false; // 한 번이라도 들어왔으면 다음 인사는 "다시 연결" (오늘 발걸음에 안 셈)
   let greet = true; // 다음에 들어오면 "N관에 들어왔어요" 알림
   let zone: Zone = zoneAt(me.x); // 지금 있는 공간 (열람실 / 라운지)
+  const mini = new MiniMap($<HTMLButtonElement>("#minimap"));
+  mini.el.hidden = false;
 
   // ── 서버 연결 ──
   const net = new Net(() => ({
@@ -310,6 +313,20 @@ function startRoom() {
     ...(welcomed ? { re: true as const } : { v: visitInfo() }),
   }));
   tally = (k) => net.send({ t: "tally", k });
+
+  // ── 미니맵: 누르면 큰 지도, 이름표를 누르면 그곳으로 걸어가 열린다 (방을 누른 것과 같음) ──
+  mini.el.addEventListener("click", () => {
+    tally("map");
+    openSheet("map", `${net.room}관 지도`, "");
+    const refresh = buildMap($("#sheet-body"), scene.canvas, me, () => peers.values(), (s) => {
+      closeSheet();
+      tally("mapgo");
+      me.goTo(s.approach, { kind: "spot", spot: s.id });
+      net.send({ t: "move", ...me.destination });
+      syncDock(me);
+    });
+    const iv = window.setInterval(() => (sheetKind === "map" ? refresh() : clearInterval(iv)), 1000);
+  });
 
   const addPeer = (p: PeerState) => {
     const a = new Avatar(p.id, p.name, lookToVariant({ style: p.look[0], hair: p.look[1], cloth: p.look[2] }, p.name));
@@ -897,6 +914,7 @@ function startRoom() {
       else if (bookTitle) mine.text += ` 『${bookTitle}』`;
     }
     view.render(scene.canvas, labels, FILL === "off" ? null : overscanHD(timeOfDay(scene.sky.hour)));
+    mini.draw(me, peers.values(), view, now);
     updateHud();
     requestAnimationFrame(frame);
   };
@@ -1258,7 +1276,7 @@ function openGuide() {
      <ol class="guide-steps">
        <li><span class="guide-n">1</span><div><b>바닥을 누르면 걸어요</b><span>빈 의자를 누르면 앉아요</span></div></li>
        <li><span class="guide-n">2</span><div><b>지금 하는 일을 골라요</b><span>앉으면 아래에 '책 읽는 중'·'공부 중' 같은 버튼이 나와요</span></div></li>
-       <li><span class="guide-n">3</span><div><b>눌러서 둘러봐요</b><span>신간 매대·서가·음악 코너. 오른쪽 문 너머는 라운지예요</span></div></li>
+       <li><span class="guide-n">3</span><div><b>눌러서 둘러봐요</b><span>신간 매대·서가·라운지. 왼쪽 위 지도를 누르면 바로 가요</span></div></li>
      </ol>
      <h3 class="guide-h">위쪽 줄</h3>
      <div class="guide-top">

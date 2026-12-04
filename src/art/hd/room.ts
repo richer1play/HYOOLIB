@@ -444,8 +444,9 @@ export function plantHD(p: Px, x: number, y: number) {
   p.px(x + 15, y + 8, K.leafL);
 }
 
-/** 크리스마스 트리 (몸통만; 전구는 treeLightsHD) */
-const TREE = { cx: A(302), base: A(104) };
+/** 크리스마스 트리 (몸통만; 전구는 treeLightsHD).
+    책상 끝(284)과 트리 사이에 한 사람 지나갈 틈을 두려고 칸막이 쪽으로 붙이고, 선물은 트리 아래에 모았다 (world.ts 막는 칸과 같이) */
+const TREE = { cx: A(305), base: A(104) };
 export function treeHD(p: Px) {
   const { cx, base } = TREE;
   p.ellipse(cx, base, 16, 3, "rgba(30,15,8,0.3)");
@@ -467,11 +468,11 @@ export function treeHD(p: Px) {
     [-3, -62, "#c03a3a"], [4, -52, "#e8c050"], [-7, -46, "#7ac0ff"], [7, -36, "#c03a3a"], [-12, -26, "#e8c050"], [2, -28, "#c03a3a"], [12, -20, "#7ac0ff"], [-4, -18, "#e8c050"],
   ];
   for (const [dx, dy, c] of balls) p.rect(cx + dx, base + dy, 2, 2, c);
-  // 선물
+  // 선물 (트리 아래, 가운데 것은 화분 앞)
   for (const [gx, gw, gh, gc, rc] of [
-    [cx - 26, 11, 9, "#4a6a9c", "#e8c050"],
-    [cx - 15, 9, 6, "#c03a3a", "#fff4dc"],
-    [cx + 9, 9, 6, "#5e8c6a", "#c03a3a"],
+    [cx - 19, 11, 9, "#4a6a9c", "#e8c050"],
+    [cx + 8, 9, 6, "#5e8c6a", "#c03a3a"],
+    [cx - 5, 9, 5, "#c03a3a", "#fff4dc"],
   ] as const) {
     p.rect(gx, base - gh, gw, gh, gc);
     p.vline(gx + Math.floor(gw / 2), base - gh, gh, rc);

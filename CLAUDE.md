@@ -26,7 +26,7 @@ src/shared/             화면과 서버가 함께 쓰는 코드 (그림·DOM �
 src/net/client.ts       서버 연결: 재접속, 꽉 차면 다음 열람실, 끊기면 혼자 모드, 깨어나면 확인 신호(10초 답 없으면 다시 붙기, 연결 열쇠로 예전 연결 정리 → 내 자리 그대로)
 src/config.ts           운영 설정 (후원 링크 DONATE_URL = 카카오페이. 휴대폰은 바로 열기, 컴퓨터는 QR. 개인정보 보호책임자 연락처 PRIVACY_CONTACT)
 src/ads.ts              광고 자리 (신간 매대·라운지 바·독서 소품). 계약한 광고를 ADS 에 기간과 함께 한 줄씩 → 푸시
-src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미 머리 6종, room 열람실·조명 지도, lounge 라운지·칸막이·문, overscan 화면 위아래 빈 자리 그림 시안)
+src/art/hd/             지금 쓰는 HD 그림 972x288 (px 붓, chars 미니미 머리 6종, room 열람실·조명 지도(크리스마스 트리는 책상 끝과 문 사이 지름길을 비워 둠), lounge 라운지·칸막이·문, overscan 화면 위아래 빈 자리 그림 시안)
 src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, icons, room) — 입장 초상·아이콘에 사용
   stamps.ts             열람 도장 (고양이 발바닥·꽃·하트, 날마다 돌아가며)
   sky.ts                창밖 하늘: 시간대(기기 시각) × 날씨(20분마다, 모두 같은 날씨)
@@ -34,7 +34,7 @@ src/art/                예전 16px 그림·아이콘 (pixel, palette, minimi, i
 src/game/               열람실 동작 (world 충돌·문·누른 곳 고르기 tapTarget(겹치면 앞에 있는 것), path 길찾기, avatar 한 사람, scene 그리기, view 카메라·방 전환·가장자리 어둡게)
 src/state/              브라우저 저장(날마다 머문 시간·도장), 집중 타이머, 효과음(chime.ts), 계절(season.ts), 함께 읽는 시간(together.ts, 매일 밤 9시)
 src/audio/lofi.ts       휴앤서관 라디오: 브라우저에서 작곡·연주하는 chill lofi 8곡(SONGS, 약 3분씩 무작위·다른 곡 버튼, 음원 파일 없음) + 빗소리
-src/ui/                 market.ts(광고 칸·신간 매대 목록), 화면 UI 스타일, 글꼴(갈무리11 하나만, 쓰는 글자만 남긴 fonts/Galmuri11.woff2), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트·기록 카드(photo.ts, 링크 없이 날짜·시각), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts), 홈 화면에 추가(install.ts: 설치 창 또는 기기별 순서)
+src/ui/                 market.ts(광고 칸·신간 매대 목록), minimap.ts(왼쪽 위 미니맵 → 큰 지도: 이름표를 누르면 그곳으로 걸어감), 화면 UI 스타일, 글꼴(갈무리11 하나만, 쓰는 글자만 남긴 fonts/Galmuri11.woff2), 읽기 화면(reader.ts), 필사(copy.ts), 사진·필사 노트·기록 카드(photo.ts, 링크 없이 날짜·시각), 대화창 뒤 막기(inert.ts), 화면 꺼짐 방지(awake.ts), 홈 화면에 추가(install.ts: 설치 창 또는 기기별 순서)
 public/_headers         정적 파일 보안 헤더 (CSP·nosniff·frame 막기) + /assets 오래 저장
 public/licenses.txt     오픈소스 라이선스 안내 (갈무리 글꼴 OFL·uqr MIT), 개인정보 처리방침 아래 링크
 public/manifest.webmanifest  홈 화면에 추가 (아이콘: python3 scripts/icons.py)
@@ -57,7 +57,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `npm run check` — 타입 검사 (화면 + 서버)
 - `npm run build` — 배포용 빌드 (`dist/`)
 - `npm run shot` — 시안 스크린샷
-- `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장(동의 안내) → 이용 안내(네 장, 장마다 스크롤 없음) → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악(지금 곡·다른 곡) → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(카운터 누르기·바 의자 앉기, 차 한 잔) → 독서 소품 진열대 → 광고 문의(동의 체크) → 개인정보 처리방침 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 홈 화면에 추가 → 의견 보내기 → 관 목록 → 함께 읽는 시간.
+- `npm run shot:app` — 혼자 모드 (컴퓨터는 `?ads=sample` 예시 광고, 신간 매대는 시험 목록): 입장(동의 안내) → 이용 안내(네 장, 장마다 스크롤 없음) → 걷기 → 앉기 → 상태 → 타이머 → 신간 매대(신간·베스트·스테디)·서가·음악(지금 곡·다른 곡) → 필사(한 편 끝까지 + 필사 노트) → 사진 → 후원함(QR 읽어 주소 확인) → 문 지나 라운지 소파 → 라운지 바(카운터 누르기·바 의자 앉기, 차 한 잔) → 독서 소품 진열대 → 광고 문의(동의 체크) → 개인정보 처리방침 → 미니맵 → 큰 지도(이름표가 지도 안에) → '신간 매대' 눌러 라운지에서 매대까지 걸어가 열림 → 나의 기록(위쪽 기록 칩에 오늘 N분) → 홈 화면에 추가 → 의견 보내기 → 관 목록 → 함께 읽는 시간.
   휴대폰은 노치 47px·홈 바 34px 를 켜고(크롬 CDP) 입장·시트·위쪽 줄·독·읽기·필사가 그 안에 있는지
 - `npm run shot:multi` — 실시간: 브라우저 2개 + 안내 데스크(목록·발걸음·필사 줄 수, 필사 말풍선) + 신간 매대(가짜 정보나루) + 의견함(빈도 제한·비밀값) + 광고 문의(연락처) + 통계(유입 ?from=threads·머문 시간·누른 것·후원 기록·CSV) + 라운지 이동 + 끊긴 연결 되살리기(유령 없음·앉은 자리 그대로) + 책탑(앉은 시간) + 정원 초과(17번째 → 다음 관) + 관 옮기기
 - `node scripts/scene-shot.mjs "season=christmas&weather=snow&hour=21" ...` — 계절·날씨·시각별 열람실 장면

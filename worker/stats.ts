@@ -178,6 +178,8 @@ const COLS: [string, (d: DayStats, c: Cum) => string | number][] = [
   ["홈 화면 안내", (d) => ev(d, "home")],
   ["홈 화면 설치", (d) => ev(d, "homeok")],
   ["앱으로 옴", (d) => ev(d, "app")],
+  ["지도 열기", (d) => ev(d, "map")],
+  ["지도로 이동", (d) => ev(d, "mapgo")],
   ["화면 오류", (d) => ev(d, "err")],
   ["의견", (d) => d.fb],
   ["필사 줄", (d) => d.lines],

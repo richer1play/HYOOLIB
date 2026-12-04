@@ -24,7 +24,7 @@ const BLOCKERS: Rect[] = [
   { x: PROPS.music.x - 2, y: PROPS.music.y - 2, w: 48, h: 32 },
   { x: PROPS.plantL.x, y: PROPS.plantL.y, w: 16, h: 30 },
   SEASON === "christmas"
-    ? { x: 284, y: 80, w: 32, h: 26 } // 트리 + 선물
+    ? { x: 291, y: 80, w: 27, h: 26 } // 트리 + 선물 (책상이 막는 끝 286 과 사이 5px: 4px 격자 한 줄이 지나감, docs/PLAN.md 22단계)
     : { x: PROPS.plantR.x, y: PROPS.plantR.y, w: 16, h: 30 },
   { x: PROPS.cat.x - 2, y: PROPS.cat.y + 2, w: 18, h: 8 },
   { x: PROPS.donate.x - 1, y: PROPS.donate.y + 8, w: 18, h: 8 }, // 후원함 (윗부분은 앞으로 지나가도 됨)

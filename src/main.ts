@@ -11,10 +11,11 @@ import { setModal } from "./ui/inert";
 import { ScreenAwake } from "./ui/awake";
 import { Avatar } from "./game/avatar";
 import { Scene } from "./game/scene";
-import { View } from "./game/view";
+import { View, FILL } from "./game/view";
+import { overscanHD } from "./art/hd/overscan";
 import { tapTarget, SEATS, SPAWN, ZONES, zoneAt, ZONE_NAME, type Spot, type Zone } from "./game/world";
 import { Net } from "./net/client";
-import { describeSky } from "./art/sky";
+import { describeSky, timeOfDay } from "./art/sky";
 import { Reader } from "./ui/reader";
 import { LofiPlayer, SONGS } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
@@ -892,7 +893,7 @@ function startRoom() {
       if (b) mine.text += ` 「${b.title}」`;
       else if (bookTitle) mine.text += ` 『${bookTitle}』`;
     }
-    view.render(scene.canvas, labels);
+    view.render(scene.canvas, labels, FILL === "off" ? null : overscanHD(timeOfDay(scene.sky.hour)));
     updateHud();
     requestAnimationFrame(frame);
   };
@@ -977,7 +978,9 @@ function openSheet(kind: string, title: string, body: string) {
   $("#sheet").hidden = false;
   $("#sheet-backdrop").hidden = false;
   setModal("sheet", true);
-  ($("#sheet").querySelector("button, input") as HTMLElement | null)?.focus();
+  // 첫 버튼에 초점을 주되 그 버튼이 있는 곳까지 스크롤하지 않는다 → 시트는 늘 맨 위(제목)부터 보인다
+  ($("#sheet").querySelector("button, input") as HTMLElement | null)?.focus({ preventScroll: true });
+  $("#sheet").scrollTop = 0;
 }
 
 function closeSheet() {
@@ -1212,21 +1215,22 @@ function openGuide() {
   } catch {
     /* 저장이 막힌 브라우저: 다음에 또 보여도 괜찮다 */
   }
-  // 한눈에 읽히게: 긴 문장 대신 짧은 제목 + 한 줄 설명, 카드·번호·실제 버튼 모양으로 나눈다
+  // 한눈에 읽히게: 긴 문장 대신 짧은 제목 + 한 줄 설명, 카드·번호·실제 버튼 모양.
+  // 스크롤 대신 네 장을 넘기며 본다 (이전·다음, 휴대폰은 옆으로 밀어서도). 네 장은 같은 자리에 겹쳐 두어 시트 높이가 흔들리지 않는다.
+  // 한 장은 작은 휴대폰(320px 폭, 높이 548px)에서도 스크롤 없이 들어가게 짧게 (scripts/app-shot.mjs 가 확인)
   const img = (c: HTMLCanvasElement) => `<img src="${c.toDataURL()}" alt="" />`;
-  openSheet(
-    "guide",
-    "휴앤서관 이용 안내",
+  const pages = [
     `<p class="guide-hero">혼자 읽지만<br />혼자가 아닌 도서관</p>
      <p class="guide-lead">다른 사람들과 같은 열람실에서 조용히 읽고, 공부하고, 음악을 들어요.</p>
-     <h3 class="guide-h">왜 휴앤서관인가요?</h3>
+     <p class="soon">화면 속 미니미가 나예요. 빈 자리에 앉아 각자 할 일을 하면 돼요.</p>`,
+    `<h3 class="guide-h">왜 휴앤서관인가요?</h3>
      <div class="guide-why">
        <div class="guide-card">${img(icon("studying"))}<b>함께라서 집중돼요</b><span>누군가 읽는 모습이 보이면 딴짓이 줄어요</span></div>
        <div class="guide-card">${img(icon("wave"))}<b>조용해요</b><span>채팅도 알림도 없어요. 손 인사만 해요</span></div>
        <div class="guide-card">${img(icon("heart"))}<b>가입 없이 무료</b><span>링크 하나로 들어와요. 설치도 결제도 없어요</span></div>
        <div class="guide-card">${img(uiIcon("stamp"))}<b>꾸준함이 쌓여요</b><span>하루 10분이면 도장 하나, 모으면 새 옷</span></div>
-     </div>
-     <h3 class="guide-h">이렇게 써요</h3>
+     </div>`,
+    `<h3 class="guide-h">이렇게 써요</h3>
      <ol class="guide-steps">
        <li><span class="guide-n">1</span><div><b>바닥을 누르면 걸어요</b><span>빈 의자를 누르면 앉아요</span></div></li>
        <li><span class="guide-n">2</span><div><b>지금 하는 일을 골라요</b><span>앉으면 아래에 '책 읽는 중'·'공부 중' 같은 버튼이 나와요</span></div></li>
@@ -1238,19 +1242,70 @@ function openGuide() {
        <div><span class="guide-key">♫</span>라디오</div>
        <div><span class="guide-key">집중</span>타이머</div>
        <div><span class="guide-key">≡</span>메뉴</div>
-     </div>
-     <h3 class="guide-h">알아두면 좋아요</h3>
+     </div>`,
+    `<h3 class="guide-h">알아두면 좋아요</h3>
      <ul class="guide-tips">
        <li><span class="guide-key">인사</span><div><b>손 흔들기</b><span>모두에게 인사해요. 사람을 누르면 차도 건네요</span></div></li>
        <li><span class="guide-key">${togetherHoursText().replace(/ · /g, "·")}</span><div><b>함께 읽는 시간</b><span>매일 이 시각, 모두 같은 시 한 편을 읽어요</span></div></li>
        <li><span class="guide-key">≡</span><div><b>홈 화면에 추가</b><span>메뉴에서. 앱처럼 아이콘 하나로 바로 열려요</span></div></li>
      </ul>
-     <button type="button" class="primary" id="guide-go">열람실 둘러보기</button>
-     <p class="soon">≡ 메뉴 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
+     <p class="soon">이 안내는 ≡ 메뉴 '이용 안내'에서 언제든 다시 볼 수 있어요.</p>`,
+  ];
+  openSheet(
+    "guide",
+    "휴앤서관 이용 안내",
+    `<div class="guide-pages" id="guide-pages">${pages
+      .map((h, i) => `<section class="guide-page" aria-label="${i + 1} / ${pages.length}">${h}</section>`)
+      .join("")}</div>
+     <div class="guide-nav">
+       <button type="button" class="ghost" id="guide-prev">건너뛰기</button>
+       <span class="guide-dots" aria-hidden="true">${pages.map(() => "<i></i>").join("")}</span>
+       <button type="button" class="primary" id="guide-next">다음</button>
+       <button type="button" class="primary" id="guide-go">열람실 둘러보기</button>
+     </div>`,
   );
-  $("#sheet").scrollTop = 0; // 버튼에 초점이 가도 처음(왜 휴앤서관인지)부터 보이게
+  const secs = [...document.querySelectorAll<HTMLElement>("#guide-pages .guide-page")];
+  const dots = [...document.querySelectorAll<HTMLElement>(".guide-dots i")];
+  let at = 0;
+  const show = (i: number) => {
+    at = Math.max(0, Math.min(secs.length - 1, i));
+    secs.forEach((s, k) => s.classList.toggle("on", k === at));
+    dots.forEach((d, k) => d.classList.toggle("on", k === at));
+    const last = at === secs.length - 1;
+    $("#guide-prev").textContent = at === 0 ? "건너뛰기" : "이전";
+    $("#guide-next").hidden = last;
+    $("#guide-go").hidden = !last;
+    $("#sheet").scrollTop = 0;
+  };
+  show(0);
+  $("#guide-next").focus({ preventScroll: true });
+  $("#guide-prev").addEventListener("click", () => (at === 0 ? closeSheet() : show(at - 1)));
+  $("#guide-next").addEventListener("click", () => {
+    show(at + 1);
+    $((at === secs.length - 1 ? "#guide-go" : "#guide-next")).focus({ preventScroll: true });
+  });
   $("#guide-go").addEventListener("click", () => closeSheet());
+  // 휴대폰: 옆으로 밀어서 넘기기
+  const box = $("#guide-pages");
+  let downX: number | null = null;
+  box.addEventListener("pointerdown", (e) => (downX = e.clientX));
+  box.addEventListener("pointerup", (e) => {
+    if (downX === null) return;
+    const dx = e.clientX - downX;
+    downX = null;
+    if (Math.abs(dx) > 40) show(at + (dx < 0 ? 1 : -1));
+  });
+  box.addEventListener("pointercancel", () => (downX = null));
+  // 키보드: ← → (다시 열면 예전 것은 떼고 하나만)
+  removeEventListener("keydown", guideKeys);
+  guideKeys = (e: KeyboardEvent) => {
+    if (sheetKind !== "guide") return;
+    if (e.key === "ArrowRight") show(at + 1);
+    else if (e.key === "ArrowLeft") show(at - 1);
+  };
+  addEventListener("keydown", guideKeys);
 }
+let guideKeys: (e: KeyboardEvent) => void = () => {};
 
 // ── 홈 화면에 추가 (src/ui/install.ts) ──
 

@@ -107,6 +107,17 @@ async function run(name, contextOptions, query = "") {
   await inSafe("이용 안내 창", "#sheet");
   await inSafe("위쪽 줄", "#hud");
   await inSafe("아래 독", "#dock");
+  // 맨 위부터 보이고, 한 장씩 넘기며 본다: 어느 장도 스크롤이 생기지 않아야 한다
+  for (let i = 0; i < 8; i++) {
+    const pg = await page.evaluate(() => {
+      const s = document.getElementById("sheet");
+      return { at: [...document.querySelectorAll(".guide-page")].findIndex((x) => x.classList.contains("on")), top: s.scrollTop, over: s.scrollHeight - s.clientHeight, last: document.getElementById("guide-next").hidden };
+    });
+    if (pg.top !== 0 || pg.over > 1) problems.push(`[${name}] 이용 안내 ${pg.at + 1}장: 스크롤 ${JSON.stringify(pg)}`);
+    if (pg.last) break;
+    await page.click("#guide-next");
+  }
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-1c-guide-last.png` });
   await page.click("#guide-go");
   await page.waitForFunction(() => document.getElementById("sheet").hidden);
 

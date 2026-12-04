@@ -6,11 +6,19 @@
 import { ROOM_H, ZONES } from "./world";
 import { ART_W, ART_H, ART, SCREEN_ART_W } from "../art/hd/px";
 import type { Label } from "./scene";
+import type { Overscan } from "../art/hd/overscan";
 import type { Point } from "./path";
 
 /** 캐릭터(HD 32px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
 const MIN_CHAR_CSS = 40;
 const CHAR_ART_PX = 32;
+
+/** 세로로 긴 화면의 위아래 빈 자리 (시안, 2026-12-04): 주소 뒤 ?fill=1 방이 이어지는 그림, ?fill=wide 그림 + 조금 멀리서 (방이 더 넓게 보임).
+ *  기본은 예전 그대로(검은 띠). 사용자가 고르면 기본값을 바꾼다 (docs/PLAN.md 21단계) */
+export const FILL: "off" | "on" | "wide" = (() => {
+  const q = new URLSearchParams(location.search).get("fill");
+  return q === "wide" ? "wide" : q === "1" ? "on" : "off";
+})();
 
 export class View {
   scale = 1; // 논리 1px = 기기 픽셀 몇 개 (= artScale × 1.5)
@@ -44,9 +52,10 @@ export class View {
     const H = this.canvas.height;
     // 한 관 전체(열람실+라운지)는 넓으니 열람실 너비를 기준으로 맞추고, 나머지는 카메라가 따라간다
     const fit = Math.floor(Math.min(W / SCREEN_ART_W, H / ART_H));
-    const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / CHAR_ART_PX);
-    // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게
-    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (SCREEN_ART_W / 2)));
+    const wide = FILL === "wide";
+    const minScale = Math.ceil(((wide ? 30 : MIN_CHAR_CSS) * this.dpr) / CHAR_ART_PX);
+    // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게 (wide: 3/4)
+    const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (SCREEN_ART_W * (wide ? 0.75 : 0.5))));
     this.artScale = Math.max(1, fit, minScale, fillHeight);
     this.scale = this.artScale * ART;
     this.ctx.imageSmoothingEnabled = false;
@@ -128,7 +137,8 @@ export class View {
     };
   }
 
-  render(art: HTMLCanvasElement, labels: Label[]) {
+  /** ext: 방 위아래로 이어지는 그림 (FILL 시안). 없으면 예전처럼 방만 */
+  render(art: HTMLCanvasElement, labels: Label[], ext: Overscan | null = null) {
     const { ctx, scale } = this;
     ctx.fillStyle = "#1f1619";
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -136,22 +146,28 @@ export class View {
     const sx = Math.round(this.camX * scale);
     const sy = Math.round(this.camY * scale);
     const fade = this.fade();
+    const roomH = Math.round(ROOM_H * scale);
+    const T = ext ? ext.h * this.artScale : 0;
     ctx.save();
     ctx.translate(this.offX - sx, this.offY - sy);
     // 지금 방만 보이게 잘라서 그림
     const bx0 = Math.round(this.bounds.x0 * scale);
     const bw = Math.round((this.bounds.x1 - this.bounds.x0) * scale);
     ctx.beginPath();
-    ctx.rect(bx0, 0, bw, Math.round(ROOM_H * scale));
+    ctx.rect(bx0, -T, bw, roomH + T * 2);
     ctx.clip();
+    if (ext) {
+      ctx.drawImage(ext.above, 0, -T, ART_W * this.artScale, T);
+      ctx.drawImage(ext.below, 0, roomH, ART_W * this.artScale, T);
+    }
     ctx.drawImage(art, 0, 0, ART_W * this.artScale, ART_H * this.artScale);
     ctx.restore();
 
     // 가장자리 살짝 어둡게 (입체감 3단계): 지금 보이는 방 부분의 네 귀퉁이로 갈수록, 이름표는 그 위에
     const left = Math.max(0, this.offX - sx + bx0);
     const right = Math.min(this.canvas.width, this.offX - sx + bx0 + bw);
-    const top = Math.max(0, this.offY - sy);
-    const bottom = Math.min(this.canvas.height, this.offY - sy + Math.round(ROOM_H * scale));
+    const top = Math.max(0, this.offY - sy - T);
+    const bottom = Math.min(this.canvas.height, this.offY - sy + roomH + T);
     if (right > left && bottom > top) {
       ctx.save();
       ctx.translate((left + right) / 2, (top + bottom) / 2);

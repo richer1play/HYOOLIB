@@ -551,7 +551,7 @@ export interface LightMaps {
   glow: HTMLCanvasElement; // 더하기
 }
 
-const AMBIENT: Record<TimeOfDay, string> = {
+export const AMBIENT: Record<TimeOfDay, string> = {
   night: "#a29ccc",
   sunset: "#d8c2c8",
   dawn: "#d2cade",

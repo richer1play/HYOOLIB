@@ -800,7 +800,31 @@ button.ad-example:hover { background: var(--sky-2); }
 /* 개인정보 처리방침 */
 .policy { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; color: var(--paper); word-break: keep-all; }
 .policy b { font-weight: normal; color: var(--lamp); }
-#guide-go { margin-top: 4px; }
+/* 이용 안내: 세 장을 같은 자리에 겹쳐 두고(가장 긴 장 높이로 고정) 하나씩 보인다 */
+#sheet[data-kind="guide"] #sheet-close { display: none; }
+/* 이용 안내는 뒤를 덮는 창: 위쪽 줄 자리까지 써서 작은 휴대폰에서도 스크롤 없이 한 장씩 */
+#sheet[data-kind="guide"] { max-height: calc(100% - 24px); }
+.guide-page:first-child { justify-content: center; }
+.guide-pages { display: grid; touch-action: pan-y; }
+.guide-page {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.18s, visibility 0s linear 0.18s;
+}
+.guide-page.on { visibility: visible; opacity: 1; transition: opacity 0.18s; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-page, .guide-page.on { transition: none; }
+}
+.guide-nav { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.guide-nav .primary { flex: 1; margin-top: 0; }
+.guide-nav .ghost { min-width: 84px; }
+.guide-dots { display: flex; gap: 6px; }
+.guide-dots i { width: 6px; height: 6px; background: var(--sky-2); }
+.guide-dots i.on { background: var(--lamp); }
 
 /* 이용 안내: 한눈에 읽히게 (짧은 제목 + 한 줄 설명, 카드·번호·실제 버튼 모양). 컴퓨터·휴대폰 똑같이 */
 .guide-hero { margin: 2px 0 0 !important; font-size: 24px; line-height: 1.35; color: var(--lamp); word-break: keep-all; }
@@ -818,7 +842,7 @@ button.ad-example:hover { background: var(--sky-2); }
 .guide-card img { width: 27px; height: 21px; margin-bottom: 2px; image-rendering: pixelated; }
 .guide-card b, .guide-steps b, .guide-tips b { display: block; font-weight: normal; color: var(--paper); }
 .guide-card span, .guide-steps span:not(.guide-n):not(.guide-do), .guide-tips span:not(.guide-key) { color: var(--moon); }
-.guide-steps, .guide-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.guide-steps, .guide-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .guide-steps li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; word-break: keep-all; }
 .guide-n { font-size: 24px; line-height: 1; color: var(--lamp); text-align: center; }
 .guide-do { color: var(--paper); }

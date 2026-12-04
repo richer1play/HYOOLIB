@@ -1,4 +1,4 @@
-// 휴앤서관 앱 시작점: 열람증(입장) → 열람실.
+// 휴앤서관 앱 시작점: 열면 바로 열람실 (입장 화면 없음. 이름·모습은 메뉴 '내 열람증').
 
 import "./ui/fonts.css";
 import "./ui/style.css";
@@ -51,12 +51,15 @@ if (new URLSearchParams(location.search).get("notch") === "1") {
   root.style.setProperty("--safe-b", "34px");
 }
 
-// ── 열람증 ──────────────────────────────────────────
+// ── 내 열람증 (이름·모습) ──────────────────────────────
+// 입장 화면 없이 바로 열람실로 (2026-12-05 운영자: 들어오는 허들을 최소로). 처음 오면 이름·모습을 무작위로 정해 이 기기에 저장하고,
+// 바꾸고 싶으면 ≡ 메뉴 '내 열람증'에서. 닫으면 열람실에 바로 반영된다.
 
 const profile: Profile = loadProfile() ?? {
   look: { style: Math.floor(Math.random() * 3), hair: Math.floor(Math.random() * 5), cloth: Math.floor(Math.random() * 6) },
   nickname: randomNickname(),
 };
+saveProfile(profile); // 다음에 와도 같은 모습
 
 const OPTIONS: Record<keyof Look, { label: string }[]> = {
   style: STYLES,
@@ -67,42 +70,81 @@ const OPTIONS: Record<keyof Look, { label: string }[]> = {
 /** 도장을 모아야 열리는 옷은 아직 고를 수 없음 */
 const unlocked = (key: keyof Look, i: number) => key !== "cloth" || (CLOTH_COLORS[i].need ?? 0) <= readingRecord(loadTodaySeconds()).stamps;
 
-function renderCard() {
-  $("#nickname").textContent = profile.nickname;
-  const rec = readingRecord(loadTodaySeconds());
-  const next = CLOTH_COLORS.filter((c) => (c.need ?? 0) > rec.stamps).sort((a, b) => a.need! - b.need!)[0];
-  $("#card-record").textContent = rec.stamps
-    ? `열람 도장 ${rec.stamps}개${rec.streak > 1 ? ` · ${rec.streak}일 연속` : ""}${next ? ` · ${next.need! - rec.stamps}개 더 모으면 '${next.label}' 옷` : ""}`
-    : "하루 10분 머물면 열람 도장이 찍혀요. 도장을 모으면 새 옷이 열려요.";
-  document.querySelectorAll<HTMLElement>(".picker").forEach((el) => {
-    const key = el.dataset.key as keyof Look;
-    const opts = OPTIONS[key];
-    el.querySelector(".field-value")!.textContent = opts[profile.look[key] % opts.length].label;
-  });
-  const c = $<HTMLCanvasElement>("#portrait");
-  const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, c.width, c.height);
-  ctx.drawImage(hdMinimi(lookToVariant(profile.look, profile.nickname), "front"), 0, 0);
-}
+/** 이름·모습이 바뀌었을 때 열람실의 내 미니미·다른 사람 화면에 반영 (startRoom 에서 채움) */
+let onProfileChange: () => void = () => {};
 
-document.querySelectorAll<HTMLElement>(".picker").forEach((el) => {
-  const key = el.dataset.key as keyof Look;
-  el.querySelectorAll<HTMLButtonElement>(".arrow").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      const n = OPTIONS[key].length;
-      let i = profile.look[key];
-      do i = (i + Number(btn.dataset.dir) + n) % n;
-      while (!unlocked(key, i));
-      profile.look[key] = i;
-      renderCard();
-    }),
+function openCard() {
+  const before = JSON.stringify(profile);
+  const picker = (key: keyof Look, label: string, what: string) =>
+    `<div class="field picker" data-key="${key}">
+       <span class="field-label">${label}</span>
+       <button type="button" class="arrow" data-dir="-1" aria-label="이전 ${what}">◀</button>
+       <span class="field-value"></span>
+       <button type="button" class="arrow" data-dir="1" aria-label="다음 ${what}">▶</button>
+     </div>`;
+  openSheet(
+    "card",
+    "내 열람증",
+    `<div class="card">
+       <div class="card-head">열람증</div>
+       <div class="card-body">
+         <div class="portrait"><canvas id="portrait" width="26" height="32" aria-label="내 미니미"></canvas></div>
+         <div class="fields">
+           <div class="field name-field">
+             <span class="field-label">이름</span>
+             <span id="nickname" class="field-value"></span>
+             <button type="button" id="reroll" class="tiny" aria-label="다른 이름 받기">다른 이름</button>
+           </div>
+           ${picker("style", "머리", "머리 모양")}
+           ${picker("hair", "머리색", "머리색")}
+           ${picker("cloth", "옷", "옷 색")}
+         </div>
+       </div>
+       <p id="card-record" class="card-record"></p>
+     </div>
+     <p class="soon">이름과 모습은 이 기기에만 저장돼요. 닫으면 열람실에 바로 보여요.</p>`,
   );
-});
-$("#reroll").addEventListener("click", () => {
-  profile.nickname = randomNickname();
-  renderCard();
-});
-renderCard();
+  const render = () => {
+    $("#nickname").textContent = profile.nickname;
+    const rec = readingRecord(loadTodaySeconds());
+    const next = CLOTH_COLORS.filter((c) => (c.need ?? 0) > rec.stamps).sort((a, b) => a.need! - b.need!)[0];
+    $("#card-record").textContent = rec.stamps
+      ? `열람 도장 ${rec.stamps}개${rec.streak > 1 ? ` · ${rec.streak}일 연속` : ""}${next ? ` · ${next.need! - rec.stamps}개 더 모으면 '${next.label}' 옷` : ""}`
+      : "하루 10분 머물면 열람 도장이 찍혀요. 도장을 모으면 새 옷이 열려요.";
+    document.querySelectorAll<HTMLElement>("#sheet-body .picker").forEach((el) => {
+      const key = el.dataset.key as keyof Look;
+      const opts = OPTIONS[key];
+      el.querySelector(".field-value")!.textContent = opts[profile.look[key] % opts.length].label;
+    });
+    const c = $<HTMLCanvasElement>("#portrait");
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.drawImage(hdMinimi(lookToVariant(profile.look, profile.nickname), "front"), 0, 0);
+  };
+  document.querySelectorAll<HTMLElement>("#sheet-body .picker").forEach((el) => {
+    const key = el.dataset.key as keyof Look;
+    el.querySelectorAll<HTMLButtonElement>(".arrow").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const n = OPTIONS[key].length;
+        let i = profile.look[key];
+        do i = (i + Number(btn.dataset.dir) + n) % n;
+        while (!unlocked(key, i));
+        profile.look[key] = i;
+        render();
+      }),
+    );
+  });
+  $("#reroll").addEventListener("click", () => {
+    profile.nickname = randomNickname();
+    render();
+  });
+  render();
+  onSheetClose = () => {
+    if (JSON.stringify(profile) === before) return;
+    saveProfile(profile);
+    onProfileChange();
+  };
+}
 
 // 캔버스에 쓰는 글꼴은 미리 불러 둔다
 void document.fonts.load("12px Galmuri11", "가");
@@ -117,43 +159,6 @@ async function fetchLobby(): Promise<LobbySnapshot | null> {
     return null;
   }
 }
-
-// 입장 화면: 지금 머무는 사람과 오늘의 발걸음 (산사의 "지금 N명" 처럼 혼자가 아니라는 신호)
-void fetchLobby().then((s) => {
-  if (!s) return;
-  const now = s.rooms.reduce((a, r) => a + r.count, 0);
-  const parts = [];
-  if (now > 0) parts.push(`지금 ${now}명이 머물고 있어요`);
-  if (s.today.visits > 0) parts.push(`오늘 발걸음 ${s.today.visits.toLocaleString("ko-KR")}`);
-  if (!parts.length) return;
-  const live = $("#live");
-  live.textContent = parts.join(" · ");
-  live.hidden = false;
-});
-$("#together-hours").textContent = `함께 읽는 시간: 매일 ${togetherHoursText()}`;
-$("#entry-donate").addEventListener("click", () => openDonate());
-$("#entry-feedback").addEventListener("click", () => openFeedback());
-$("#entry-ad").addEventListener("click", () => openAdInquiry());
-$("#entry-guide").addEventListener("click", () => openGuide());
-$("#entry-home").addEventListener("click", () => openInstall());
-$("#entry-home").hidden = isStandalone(); // 이미 홈 화면 앱으로 열었으면 필요 없음
-$("#entry-privacy").addEventListener("click", () => openPrivacy());
-
-$("#enter").addEventListener("click", () => {
-  unlockAudio();
-  saveProfile(profile);
-  const entry = $("#entry");
-  entry.classList.add("stamped");
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  setTimeout(() => {
-    entry.classList.add("leaving");
-    toast("열람실 불을 켜는 중…", 0);
-    awake.start(); // 휴대폰 화면이 저절로 꺼지지 않게 (버튼을 누른 순간이라 허락됨)
-    startRoom();
-    if (!guideSeen()) openGuide(); // 처음 온 사람에게만 이용 안내 (메뉴·입장 화면에서 언제든 다시)
-    setTimeout(() => entry.setAttribute("hidden", ""), reduce ? 0 : 500);
-  }, reduce ? 0 : 450);
-});
 
 // ── 열람실 ──────────────────────────────────────────
 
@@ -313,6 +318,13 @@ function startRoom() {
     ...(welcomed ? { re: true as const } : { v: visitInfo() }),
   }));
   tally = (k) => net.send({ t: "tally", k });
+  // 메뉴 '내 열람증'에서 이름·모습을 바꾸면: 내 미니미를 바로 바꾸고, 다시 인사해 다른 사람 화면에도 (앉은 자리·위치는 그대로)
+  onProfileChange = () => {
+    me.name = profile.nickname;
+    me.variant = lookToVariant(profile.look, profile.nickname);
+    if (net.state === "online") net.connect(net.room);
+    toast(`${profile.nickname}(으)로 바꿨어요.`);
+  };
 
   // ── 미니맵: 누르면 큰 지도, 이름표를 누르면 그곳으로 걸어가 열린다 (방을 누른 것과 같음) ──
   mini.el.addEventListener("click", () => {
@@ -988,6 +1000,8 @@ function toast(msg: string, ms = 2600) {
 // ── 시트 ────────────────────────────────────────────
 
 let sheetKind: string | null = null;
+/** 시트를 닫을 때 할 일 (내 열람증: 바뀐 이름·모습을 열람실에 반영). 다른 시트로 바뀌어도 한다 */
+let onSheetClose: (() => void) | null = null;
 let lastFocus: HTMLElement | null = null;
 /** 화면(방)을 누른 그 순간 (pointerup 처리 중) */
 let tapping = false;
@@ -1011,6 +1025,10 @@ addEventListener(
 );
 
 function openSheet(kind: string, title: string, body: string) {
+  // 앞 시트를 닫지 않고 바로 다른 시트로 바뀔 때도, 앞 시트의 '닫을 때 할 일'은 한다
+  const done = onSheetClose;
+  onSheetClose = null;
+  done?.();
   lastFocus = document.activeElement as HTMLElement | null;
   sheetKind = kind;
   if (tapping) ghostArmedAt = performance.now();
@@ -1026,12 +1044,15 @@ function openSheet(kind: string, title: string, body: string) {
 }
 
 function closeSheet() {
+  const done = onSheetClose;
+  onSheetClose = null;
   sheetKind = null;
   selectedPeer = null;
   $("#sheet").hidden = true;
   $("#sheet-backdrop").hidden = true;
   setModal("sheet", false);
   lastFocus?.focus();
+  done?.();
 }
 
 $("#sheet-close").addEventListener("click", closeSheet);
@@ -1240,7 +1261,7 @@ function openAdInquiry(slot: AdSlot = "stand") {
   });
 }
 
-// ── 이용 안내: 처음 들어온 사람에게 한 번, 메뉴·입장 화면에서 언제든 다시 ──
+// ── 이용 안내: 처음 들어온 사람에게 한 번, 메뉴에서 언제든 다시 ──
 
 const GUIDE_KEY = "hyu.guide.v1";
 function guideSeen(): boolean {
@@ -1264,7 +1285,8 @@ function openGuide() {
   const pages = [
     `<p class="guide-hero">혼자 읽지만<br />혼자가 아닌 도서관</p>
      <p class="guide-lead">다른 사람들과 같은 열람실에서 조용히 읽고, 공부하고, 음악을 들어요.</p>
-     <p class="soon">화면 속 미니미가 나예요. 빈 자리에 앉아 각자 할 일을 하면 돼요.</p>`,
+     <p class="soon">화면 속 미니미가 나예요. 빈 자리에 앉아 각자 할 일을 하면 돼요. 이름·모습은 ≡ 메뉴 '내 열람증'에서 바꿔요.</p>
+     <p class="soon guide-consent">가입 없이 바로 써요. 이용하면 <button type="button" class="link inline" id="guide-privacy">개인정보 처리방침</button>에 동의한 것으로 봐요.</p>`,
     `<h3 class="guide-h">왜 휴앤서관인가요?</h3>
      <div class="guide-why">
        <div class="guide-card">${img(icon("studying"))}<b>함께라서 집중돼요</b><span>누군가 읽는 모습이 보이면 딴짓이 줄어요</span></div>
@@ -1327,6 +1349,7 @@ function openGuide() {
     $((at === secs.length - 1 ? "#guide-go" : "#guide-next")).focus({ preventScroll: true });
   });
   $("#guide-go").addEventListener("click", () => closeSheet());
+  $("#guide-privacy").addEventListener("click", () => openPrivacy());
   // 휴대폰: 옆으로 밀어서 넘기기
   const box = $("#guide-pages");
   let downX: number | null = null;
@@ -1420,7 +1443,7 @@ function openInstall() {
   body.append(el("h3", "guide-h", "이렇게 추가해요"), seg, steps, el("p", "soon", "홈 화면에서 열어도 기록·도장은 그대로 이어져요."));
 }
 
-/** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 들어오면 동의한 것으로 봄 (입장 화면에 안내) */
+/** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 이용하면 동의한 것으로 봄 (처음 오면 뜨는 이용 안내 첫 장에 안내) */
 function openPrivacy() {
   const officer = PRIVACY_CONTACT ? `운영자 · ${PRIVACY_CONTACT}` : "운영자 · 메뉴의 '의견 보내기'";
   openSheet(
@@ -1436,7 +1459,7 @@ function openPrivacy() {
        <li><b>개인정보 보호책임자</b>: ${officer}</li>
        <li><b>도움받을 곳</b>: 개인정보침해신고센터 118 · 개인정보분쟁조정위원회 1833-6972</li>
      </ul>
-     <p class="soon">휴앤서관에 들어오면 이 방침에 동의한 것으로 봐요. 만 14세 미만의 정보는 따로 받지 않아요. 바뀌면 이 화면에서 알려요. 2026년 12월 4일부터 적용 · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
+     <p class="soon">휴앤서관을 이용하면 이 방침에 동의한 것으로 봐요. 만 14세 미만의 정보는 따로 받지 않아요. 바뀌면 이 화면에서 알려요. 2026년 12월 4일부터 적용 · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
   );
 }
 
@@ -1461,6 +1484,7 @@ function openMenu() {
     "menu",
     "휴앤서관",
     `<div class="menu-list">
+       <button type="button" id="mn-card">내 열람증 <span class="meta">${profile.nickname} · 이름·모습 바꾸기</span></button>
        <button type="button" id="mn-guide">이용 안내 <span class="meta">휴앤서관 쓰는 법</span></button>
        <button type="button" id="mn-home">홈 화면에 추가 <span class="meta">${isStandalone() ? "앱으로 열려 있음" : "앱처럼 바로 열기"}</span></button>
        <button type="button" id="mn-rec">나의 열람 기록 <span class="meta">도장 ${rec.stamps}개</span></button>
@@ -1482,6 +1506,7 @@ function openMenu() {
     await awake.set(!awake.on);
     syncAwake();
   });
+  $("#mn-card").addEventListener("click", () => openCard());
   $("#mn-guide").addEventListener("click", () => openGuide());
   $("#mn-home").addEventListener("click", () => openInstall());
   $("#mn-rec").addEventListener("click", () => openRecord());
@@ -1542,7 +1567,7 @@ function openRecord() {
   const ul = el("ul", "unlocks");
   for (const c of CLOTH_COLORS.filter((c) => c.need)) {
     const li = el("li", c.need! <= rec.stamps ? "got" : "");
-    li.append(el("span", "", `'${c.label}' 옷`), el("span", "", c.need! <= rec.stamps ? "열림 · 열람증에서 골라요" : `도장 ${c.need}개`));
+    li.append(el("span", "", `'${c.label}' 옷`), el("span", "", c.need! <= rec.stamps ? "열림 · 메뉴 '내 열람증'에서 골라요" : `도장 ${c.need}개`));
     ul.append(li);
   }
   save.addEventListener("click", async () => {
@@ -1815,3 +1840,18 @@ function updateTimerSheet() {
     b.setAttribute("aria-pressed", String(b.dataset.mode === timer.mode)),
   );
 }
+
+// ── 바로 입장 ──────────────────────────────────────
+// 열면 곧장 열람실 (입장 화면 없음). 처음 온 사람에게만 이용 안내 (메뉴에서 언제든 다시).
+// 효과음은 브라우저가 첫 누르기 뒤에만 허락하므로 그때 연다. 화면 꺼짐 방지는 지금 시도하고, 거절되면 첫 터치 때 다시 (awake.ts).
+const firstTouch = () => {
+  unlockAudio();
+  removeEventListener("pointerdown", firstTouch);
+  removeEventListener("keydown", firstTouch);
+};
+addEventListener("pointerdown", firstTouch, { passive: true });
+addEventListener("keydown", firstTouch);
+toast("열람실 불을 켜는 중…", 0);
+awake.start();
+startRoom();
+if (!guideSeen()) openGuide();

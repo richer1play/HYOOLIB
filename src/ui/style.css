@@ -359,44 +359,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 }
 .ghost:hover { color: var(--paper); border-color: var(--moon); }
 
-/* ── 입장: 열람증 ───────────────────── */
-
-#entry {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  /* 가운데 두되, 화면보다 길면 위에서부터 (grid 가운데 정렬은 넘친 윗부분을 스크롤로도 못 봄) */
-  display: flex;
-  flex-direction: column;
-  padding: 24px 16px;
-  overflow-y: auto;
-  background:
-    radial-gradient(circle at 50% 38%, rgba(255, 217, 140, 0.16) 0, rgba(255, 217, 140, 0.06) 160px, transparent 300px),
-    var(--deep);
-  transition: opacity 0.5s;
-}
-#entry.leaving { opacity: 0; pointer-events: none; }
-
-.entry-inner {
-  margin: auto;
-  width: 100%;
-  max-width: 340px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-#entry h1 {
-  margin: 0;
-  font-weight: normal;
-  font-size: 48px;
-  line-height: 1.1;
-  color: var(--lamp);
-}
-
-.tagline { margin: 6px 0 20px; color: var(--moon); }
-.live { margin: -12px 0 16px; color: var(--lamp); }
+/* ── 글자 링크 버튼 ── */
 .link {
   margin-top: 8px;
   border: 0;
@@ -407,9 +370,8 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   text-underline-offset: 3px;
 }
 .link:hover { color: var(--lamp); }
-.entry-links { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
 
-/* 열람증 아래 기록 줄 */
+/* 내 열람증 아래 기록 줄 */
 .card-record { margin: 0; padding: 6px 12px 8px; color: #8a6a5a; border-top: 1px dashed #d6c49e; }
 .card-record:empty { display: none; }
 
@@ -473,7 +435,7 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
 /* 후원 QR (컴퓨터) */
 .qr { display: block; margin: 0 auto; image-rendering: pixelated; background: #f6ecd6; padding: 8px; }
 
-/* 열람증: 종이 카드에 나무 띠 */
+/* 내 열람증 (메뉴): 종이 카드에 나무 띠 */
 .card {
   position: relative;
   width: 100%;
@@ -531,24 +493,6 @@ button.chip.running { color: var(--deep); background: var(--lamp); }
   color: #6a4a3a;
   padding: 0 6px;
   white-space: nowrap;
-}
-
-#stamp {
-  position: absolute;
-  right: 14px;
-  bottom: 10px;
-  padding: 2px 8px;
-  border: 2px solid #b4544a;
-  color: #b4544a;
-  font-size: 24px;
-  transform: rotate(-12deg);
-  opacity: 0;
-  pointer-events: none; /* 보이지 않을 때도 아래 ▶ 버튼을 가리지 않게 */
-}
-.stamped #stamp { animation: stamp 0.35s ease-out forwards; }
-@keyframes stamp {
-  from { opacity: 0; transform: rotate(-12deg) scale(1.8); }
-  to { opacity: 0.9; transform: rotate(-12deg) scale(1); }
 }
 
 .primary {
@@ -810,9 +754,8 @@ a.primary { display: block; text-align: center; text-decoration: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #entry, #toast { transition: none; }
+  #toast { transition: none; }
   #flash.on { animation: none; }
-  .stamped #stamp { animation: none; opacity: 0.9; }
 }
 
 /* ── 광고 칸 (src/ads.ts): 글자만, 맨 앞에 '광고' ── */
@@ -910,6 +853,6 @@ button.ad-example:hover { background: var(--sky-2); }
 .guide-tips .guide-key { justify-self: stretch; }
 .check.agree { align-items: flex-start; word-break: keep-all; }
 .check.agree input { flex: none; margin-top: 0; }
-#entry-consent .link.inline { margin: 0; font-size: inherit; }
+.guide-consent .link.inline { margin: 0; padding: 0; font-size: inherit; }
 .now-song { color: var(--lamp); }
 .soon a { color: inherit; white-space: nowrap; }

@@ -9,16 +9,19 @@ import type { Label } from "./scene";
 import type { Overscan } from "../art/hd/overscan";
 import type { Point } from "./path";
 
-/** 캐릭터(HD 32px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
-const MIN_CHAR_CSS = 40;
 const CHAR_ART_PX = 32;
 
-/** 세로로 긴 화면의 위아래 빈 자리 (2026-12-04, 운영자가 B안으로 정함): 방이 이어지는 그림으로 채우고 조금 멀리서 본다
- *  (방이 가로로 더 넓게 보임, 캐릭터 최소 30px). 비교용: 주소 뒤 ?fill=0 예전(검은 띠·가까이), ?fill=1 그림만 (docs/PLAN.md 21단계) */
+/** 세로로 긴 화면의 위아래 빈 자리 (docs/PLAN.md 21·23단계).
+ *  기본 "on" (2026-12-05, 운영자: B안은 캐릭터가 너무 작음): 캐릭터를 크게(최소 48px) 보여 방이 화면 높이를 거의 채우고,
+ *  남는 얇은 위아래는 방이 이어지는 그림으로. 가로로는 방의 절반쯤 보이고, 나머지는 걸으면 카메라가 따라가며 왼쪽 위 미니맵으로 한눈에.
+ *  비교용: ?fill=wide 예전 B안(멀리서, 캐릭터 30px), ?fill=0 처음(검은 띠, 캐릭터 40px) */
 export const FILL: "off" | "on" | "wide" = (() => {
   const q = new URLSearchParams(location.search).get("fill");
-  return q === "0" ? "off" : q === "1" ? "on" : "wide";
+  return q === "0" ? "off" : q === "wide" ? "wide" : "on";
 })();
+
+/** 캐릭터(HD 32px)가 화면에서 최소 이 정도(CSS px)는 보이게 */
+const MIN_CHAR_CSS = FILL === "on" ? 48 : FILL === "wide" ? 30 : 40;
 
 export class View {
   scale = 1; // 논리 1px = 기기 픽셀 몇 개 (= artScale × 1.5)
@@ -53,7 +56,7 @@ export class View {
     // 한 관 전체(열람실+라운지)는 넓으니 열람실 너비를 기준으로 맞추고, 나머지는 카메라가 따라간다
     const fit = Math.floor(Math.min(W / SCREEN_ART_W, H / ART_H));
     const wide = FILL === "wide";
-    const minScale = Math.ceil(((wide ? 30 : MIN_CHAR_CSS) * this.dpr) / CHAR_ART_PX);
+    const minScale = Math.ceil((MIN_CHAR_CSS * this.dpr) / CHAR_ART_PX);
     // 세로로 긴 화면: 방 높이를 채우되, 가로로 방의 절반은 보이게 (wide: 3/4)
     const fillHeight = Math.min(Math.floor(H / ART_H), Math.floor(W / (SCREEN_ART_W * (wide ? 0.75 : 0.5))));
     this.artScale = Math.max(1, fit, minScale, fillHeight);

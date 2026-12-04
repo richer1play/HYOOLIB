@@ -180,8 +180,7 @@ const PROFILE = () => {
   const page = await ctx.newPage();
   await page.addInitScript(PROFILE);
   await page.goto(BASE + "/" + APP_Q);
-  await page.evaluate(() => document.fonts.ready);
-  await page.click("#enter");
+  await page.evaluate(() => document.fonts.ready); // 입장 화면 없이 바로 열람실
   await page.waitForFunction(() => window.__hyu?.net?.state === "online");
   await page.waitForTimeout(4500); // 첫 알림이 사라지게
   await page.locator("#stage").screenshot({ path: join(BUILD, "now-desk.png") });
@@ -191,8 +190,7 @@ const PROFILE = () => {
   const p2 = await ctx2.newPage();
   await p2.addInitScript(PROFILE);
   await p2.goto(BASE + "/" + APP_Q);
-  await p2.evaluate(() => document.fonts.ready);
-  await p2.click("#enter");
+  await p2.evaluate(() => document.fonts.ready); // 입장 화면 없이 바로 열람실
   await p2.waitForFunction(() => window.__hyu?.net?.state === "online");
   await p2.waitForTimeout(4500);
   await p2.locator("#stage").screenshot({ path: join(BUILD, "now-phone.png") });

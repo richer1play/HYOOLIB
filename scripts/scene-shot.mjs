@@ -27,8 +27,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 for (const [i, q] of queries.entries()) {
   await page.goto(`http://localhost:5196/?${q}`);
   await page.evaluate(() => document.fonts.ready);
-  await page.click("#enter");
-  await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);
+  await page.waitForFunction(() => window.__hyu);
   await page.waitForTimeout(1200);
   await page.locator("#stage").screenshot({ path: `shots/scene-${i + 1}.png` });
   console.log(`shots/scene-${i + 1}.png  ← ?${q}`);

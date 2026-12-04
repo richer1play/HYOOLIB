@@ -109,8 +109,7 @@ async function enter(name, options, query = "") {
   page.on("response", (r) => r.status() >= 400 && !([409, 429].includes(r.status()) && r.url().endsWith("/api/feedback")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
   await page.goto(BASE + "/" + query);
   await page.evaluate(() => document.fonts.ready);
-  await page.click("#enter");
-  // 처음 들어오면 뜨는 이용 안내를 닫는다
+  // 입장 화면 없이 바로 열람실: 처음 들어오면 뜨는 이용 안내를 닫는다
   await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 5000 });
   await page.click("#guide-prev"); // 첫 장의 "건너뛰기"
   await page.waitForFunction(() => window.__hyu?.net.state === "online", null, { timeout: 15000 });
@@ -334,6 +333,23 @@ await B.page.screenshot({ path: `shots/${PREFIX}-B-lounge.png` });
   await B.page.waitForTimeout(500);
   const bSeat = await B.page.evaluate(() => [window.__hyu.me.seat?.id, document.getElementById("toast").textContent]);
   ok(bSeat[0] === "lb1" && !bSeat[1].includes("먼저 앉았어요"), `끊긴 연결: 답이 없으면 스스로 다시 붙고, 예전 연결(유령)은 바로 정리, 내 자리(${bSeat[0]})에 그대로`);
+
+  // 메뉴 '내 열람증'에서 이름·머리를 바꾸고 닫으면: A 화면의 B 도 새 이름·모습, 앉은 자리 그대로, 예전 모습(유령)은 없음
+  const oldName = await B.page.evaluate(() => window.__hyu.me.name);
+  await B.page.click("#menu-chip");
+  await B.page.click("#mn-card");
+  await B.page.waitForFunction(() => document.getElementById("sheet-title").textContent === "내 열람증");
+  for (let i = 0; i < 5 && (await B.page.textContent("#nickname")) === oldName; i++) await B.page.click("#reroll");
+  await B.page.click('#sheet-body .picker[data-key="style"] .arrow[data-dir="1"]');
+  const newName = await B.page.textContent("#nickname");
+  const newLook = await B.page.evaluate(() => JSON.parse(localStorage.getItem("hyu.profile.v1")).look); // 닫기 전: 아직 예전 모습
+  await B.page.keyboard.press("Escape");
+  await B.page.waitForFunction((b) => window.__hyu.net.state === "online" && window.__hyu.net.myId !== b, bId, { timeout: 15000 });
+  const renamedFrom = bId;
+  bId = await B.page.evaluate(() => window.__hyu.net.myId);
+  await A.page.waitForFunction(([o, n, name]) => !window.__hyu.peers.has(o) && window.__hyu.peers.get(n)?.name === name && window.__hyu.peers.get(n)?.seat?.id === "lb1" && window.__hyu.peers.size === 1, [renamedFrom, bId, newName], { timeout: 15000 });
+  const lookChanged = await B.page.evaluate((old) => JSON.stringify(JSON.parse(localStorage.getItem("hyu.profile.v1")).look) !== JSON.stringify(old), newLook);
+  ok(newName !== oldName && lookChanged, `내 열람증: 이름(${oldName} → ${newName})·머리를 바꾸면 A 화면에도 바로, 자리(lb1) 그대로, 유령 없음`);
   await B.page.click("#stand-up");
 }
 

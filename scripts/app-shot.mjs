@@ -1,5 +1,5 @@
-// 실제 앱을 브라우저로 열어 입장 → 걷기 → 앉기 → 상태 고르기 → 타이머 → 서가 → 음악
-// → 필사 → 사진 → 후원함(QR 읽기) → 라운지(소파) → 바 → 소품 → 지도(신간 매대로 걸어가기) → 나의 기록 → 의견 보내기 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
+// 실제 앱을 브라우저로 열어 바로 입장(이용 안내) → 걷기 → 앉기 → 상태 고르기 → 타이머 → 서가 → 음악
+// → 필사 → 사진 → 후원함(QR 읽기) → 라운지(소파) → 바 → 소품 → 지도(신간 매대로 걸어가기) → 나의 기록 → 내 열람증(이름·머리 바꾸기) → 의견 보내기 → 열람실 목록 → (데스크톱) 함께 읽는 시간 을 눌러 보고 화면을 저장한다.
 // 사용: npm run shot:app                 → 내 컴퓨터의 개발 서버를 점검, shots/app-*.png
 //      npm run shot:live                → 배포된 실제 사이트를 점검, shots/live-*.png
 import { createServer } from "vite";
@@ -78,27 +78,21 @@ async function run(name, contextOptions, query = "") {
   page.on("response", (r) => r.status() >= 400 && !(!SITE && new URL(r.url()).pathname.startsWith("/api/")) && problems.push(`[${name}] ${r.status()} ${r.url()}`));
   await page.goto(URL_TO_TEST + query);
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
-  await inSafe("입장 화면", "#entry");
-  await inSafe("입장 제목", "#entry h1");
-
-  // 입장 화면: 이용 안내 링크 + "들어가면 개인정보 처리방침에 동의한 것으로" 안내
-  const entryConsent = await page.evaluate(() => ({
-    guide: !!document.getElementById("entry-guide"),
-    consent: document.getElementById("entry-consent")?.textContent.includes("동의한 것으로") && !!document.querySelector("#entry-consent #entry-privacy"),
-  }));
-  if (!entryConsent.guide || !entryConsent.consent) problems.push(`[${name}] 입장 화면 안내: ${JSON.stringify(entryConsent)}`);
+  // 입장 화면(열람증) 없이 바로 열람실 (2026-12-05): 열자마자 내 미니미가 있고, 처음 온 사람에게는 이용 안내가 뜬다
+  await page.waitForFunction(() => window.__hyu, null, { timeout: 8000 });
+  const noEntry = await page.evaluate(() => ({ entry: !!document.getElementById("entry"), hud: !document.getElementById("hud").hidden, me: window.__hyu.me.name }));
+  if (noEntry.entry || !noEntry.hud || !noEntry.me) problems.push(`[${name}] 바로 입장: ${JSON.stringify(noEntry)}`);
   // 홈 화면 앱 윗부분이 희미해지지 않게: iOS 26.1+ 는 black-translucent 상태 막대 위에 흐림을 덮는다 (docs/PLAN.md 20단계)
   const barStyle = await page.evaluate(() => document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute("content") ?? null);
   if (barStyle === "black-translucent") problems.push(`[${name}] 상태 막대가 black-translucent: 홈 화면 앱 위쪽이 희미해짐`);
 
-  await page.click("#enter");
-  await page.waitForFunction(() => window.__hyu && document.getElementById("entry").hidden);
-  // 처음 들어오면 이용 안내가 뜬다 (왜 휴앤서관인지 + 쓰는 법)
+  // 처음 들어오면 이용 안내가 뜬다 (왜 휴앤서관인지 + 쓰는 법). 첫 장에 "이용하면 개인정보 처리방침에 동의한 것으로" 안내
   await page.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 3000 });
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-1-entry.png` });
   const guide = await page.evaluate(() => {
     const t = document.getElementById("sheet-body").textContent;
-    const need = ["왜 휴앤서관인가요", "함께라서 집중돼요", "채팅도 알림도 없어요", "무료", "도장", "이렇게 써요", "빈 의자", "라운지", "함께 읽는 시간", "이용 안내"].filter((w) => !t.includes(w));
+    const need = ["왜 휴앤서관인가요", "함께라서 집중돼요", "채팅도 알림도 없어요", "무료", "도장", "이렇게 써요", "빈 의자", "라운지", "함께 읽는 시간", "이용 안내", "내 열람증", "동의한 것으로"].filter((w) => !t.includes(w));
+    if (!document.querySelector(".guide-page.on #guide-privacy")) need.push("첫 장 개인정보 처리방침 버튼");
     const s = document.getElementById("sheet");
     return { need, title: document.getElementById("sheet-title").textContent, fits: s.getBoundingClientRect().top >= 0 };
   });
@@ -141,10 +135,14 @@ async function run(name, contextOptions, query = "") {
       if (await page.evaluate(() => !!window.__hyu.me.seat)) await page.click("#stand-up");
       // 걷기만 하는 단계: 화면을 누르면 그 자리의 물건(바 카운터 등)이 열리거나 내 미니미에 맞아 손을 흔들 수 있어
       // (넓게 보는 화면에서 실제로 그랬다) 바닥 누르기와 같은 걷기를 바로 시킨다. 물건 누르기는 tapWorld 로 따로 시험.
-      await page.evaluate(([cx, cy]) => {
+      await page.evaluate(([cx, cy, x]) => {
+        const me = window.__hyu.me;
         const w = window.__hyu.view.toWorld(cx, cy);
-        window.__hyu.me.goTo({ x: w.x, y: Math.max(84, w.y) });
-      }, [cx, cy]);
+        // 누를 곳 바로 앞에 서면 내 미니미가 그곳을 가린다(겹치면 앞에 있는 것이 눌림) → 한 걸음 떨어져 선다
+        // (캐릭터를 크게 보여 화면 가장자리가 누를 곳과 가까워졌다)
+        const gx = Math.abs(w.x - x) < 24 ? x + (me.x < x ? -24 : 24) : w.x;
+        me.goTo({ x: gx, y: Math.max(84, w.y) });
+      }, [cx, cy, x]);
       await page.waitForTimeout(100);
       await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 8000 });
       await page.waitForTimeout(500); // 카메라
@@ -265,6 +263,7 @@ async function run(name, contextOptions, query = "") {
   // 7) 음악 켜기 → 턴테이블 쪽으로 가서 화면 저장 → 끄기
   await page.click("#music-chip");
   await page.waitForFunction(() => window.__hyu.music.playing, null, { timeout: 5000 });
+  await walkToSee(250, 172); // 휴대폰은 캐릭터를 크게 보여 방이 다 안 보일 수 있다
   await tapWorld(250, 172);
   await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 10000 });
   await page.waitForTimeout(1500);
@@ -504,6 +503,21 @@ async function run(name, contextOptions, query = "") {
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10c2-card.png` });
   await page.keyboard.press("Escape");
   const record = `위쪽 기록 "${recLabel.trim()}" → 도장 ${stampsShown}개 보임 → 카드 ${card}`;
+  // 메뉴 '내 열람증': 다른 이름·머리를 고르고 닫으면 내 미니미와 이 기기 저장에 바로 반영
+  await page.click("#menu-chip");
+  await page.click("#mn-card");
+  await page.waitForFunction(() => document.getElementById("sheet-title").textContent === "내 열람증" && !document.getElementById("sheet").hidden, null, { timeout: 3000 });
+  const oldName = await page.textContent("#nickname");
+  for (let i = 0; i < 5 && (await page.textContent("#nickname")) === oldName; i++) await page.click("#reroll");
+  await page.click('#sheet-body .picker[data-key="style"] .arrow[data-dir="1"]');
+  const picked = { name: await page.textContent("#nickname"), style: await page.textContent('#sheet-body .picker[data-key="style"] .field-value') };
+  await page.screenshot({ path: `shots/${PREFIX}-${name}-10c3-mycard.png` });
+  await inSafe("내 열람증", "#sheet");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction((n) => window.__hyu.me.name === n && document.getElementById("toast").textContent.includes("바꿨어요"), picked.name, { timeout: 3000 });
+  const savedName = await page.evaluate(() => JSON.parse(localStorage.getItem("hyu.profile.v1") ?? "{}").nickname);
+  if (picked.name === oldName || savedName !== picked.name) problems.push(`[${name}] 내 열람증: ${JSON.stringify({ oldName, picked, savedName })}`);
+  const myCard = `${oldName} → ${picked.name} · 머리 ${picked.style}`;
   // 이용 안내는 메뉴에서 언제든 다시 (다시 들어와도 저절로 뜨지 않음: 이미 봤음)
   await page.click("#menu-chip");
   await page.click("#mn-guide");
@@ -518,10 +532,9 @@ async function run(name, contextOptions, query = "") {
   const home = await page.evaluate(() => ({
     picked: document.querySelector('#sheet-body .seg [aria-pressed="true"]')?.textContent,
     steps: document.querySelectorAll("#sheet-body .steps li").length,
-    entryLink: !document.getElementById("entry-home").hidden,
   }));
   const wantPick = contextOptions.isMobile ? "아이폰" : "컴퓨터";
-  if (home.picked !== wantPick || home.steps < 2 || !home.entryLink) problems.push(`[${name}] 홈 화면에 추가: ${JSON.stringify(home)}`);
+  if (home.picked !== wantPick || home.steps < 2) problems.push(`[${name}] 홈 화면에 추가: ${JSON.stringify(home)}`);
   await page.screenshot({ path: `shots/${PREFIX}-${name}-10e-home.png` });
   await page.click('#sheet-body .seg button:has-text("안드로이드")');
   const androidStep = await page.textContent("#sheet-body .steps li");
@@ -564,7 +577,7 @@ async function run(name, contextOptions, query = "") {
   Object.assign(reading, {
     copied, photo, photoSave, record, donate: donateInfo, lounge, feedback: fbToast, rooms: rooms.slice(0, 40), together,
     stand: standInfo.fallback ? "대출 순위 없음 → 서가 추천" : `${standInfo.rows}권 · 광고 ${standInfo.ad ? 1 : 0}${standInfo.example ? " · 예시 1" : ""}`,
-    bar, goods, adask, map: mapGo,
+    bar, goods, adask, map: mapGo, myCard,
   });
   console.log(name, JSON.stringify({ walking, ...state, reading, mobile }));
   await ctx.close();

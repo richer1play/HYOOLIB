@@ -29,6 +29,8 @@
   </head>
   <body>
     <div id="app">
+      <!-- 입장 화면 없이 바로 열람실 (2026-12-05). 이름·모습은 메뉴 '내 열람증' -->
+      <h1 class="visually-hidden">휴앤서관 · 조용히 오래 머무는 온라인 도서관</h1>
       <header id="hud" hidden>
         <div class="place">
           <button type="button" class="room" id="room-name" aria-haspopup="dialog" aria-label="관 고르기">1관 열람실</button>
@@ -63,63 +65,6 @@
         </div>
         <button type="button" id="stand-up" class="ghost" hidden>일어나기</button>
       </footer>
-
-      <!-- 입장: 열람증 -->
-      <section id="entry" aria-labelledby="entry-title">
-        <div class="entry-inner">
-          <h1 id="entry-title">휴앤서관</h1>
-          <p class="tagline">조용히 오래 머무는 온라인 도서관</p>
-          <p id="live" class="live" hidden></p>
-
-          <div class="card">
-            <div class="card-head">열람증</div>
-            <div class="card-body">
-              <div class="portrait">
-                <canvas id="portrait" width="26" height="32" aria-label="내 미니미"></canvas>
-              </div>
-              <div class="fields">
-                <div class="field name-field">
-                  <span class="field-label">이름</span>
-                  <span id="nickname" class="field-value"></span>
-                  <button type="button" id="reroll" class="tiny" aria-label="다른 이름 받기">다른 이름</button>
-                </div>
-                <div class="field picker" data-key="style">
-                  <span class="field-label">머리</span>
-                  <button type="button" class="arrow" data-dir="-1" aria-label="이전 머리 모양">◀</button>
-                  <span class="field-value"></span>
-                  <button type="button" class="arrow" data-dir="1" aria-label="다음 머리 모양">▶</button>
-                </div>
-                <div class="field picker" data-key="hair">
-                  <span class="field-label">머리색</span>
-                  <button type="button" class="arrow" data-dir="-1" aria-label="이전 머리색">◀</button>
-                  <span class="field-value"></span>
-                  <button type="button" class="arrow" data-dir="1" aria-label="다음 머리색">▶</button>
-                </div>
-                <div class="field picker" data-key="cloth">
-                  <span class="field-label">옷</span>
-                  <button type="button" class="arrow" data-dir="-1" aria-label="이전 옷 색">◀</button>
-                  <span class="field-value"></span>
-                  <button type="button" class="arrow" data-dir="1" aria-label="다음 옷 색">▶</button>
-                </div>
-              </div>
-            </div>
-            <p id="card-record" class="card-record"></p>
-            <div id="stamp" aria-hidden="true">입장</div>
-          </div>
-
-          <button type="button" id="enter" class="primary">열람실 들어가기</button>
-          <p class="fine">로그인 없이 바로 들어가요. 이름과 모습은 이 브라우저에만 저장돼요.</p>
-          <p class="fine" id="entry-consent">들어가면 <button type="button" id="entry-privacy" class="link inline">개인정보 처리방침</button>에 동의한 것으로 봐요.</p>
-          <p class="fine" id="together-hours"></p>
-          <div class="entry-links">
-            <button type="button" id="entry-guide" class="link">이용 안내</button>
-            <button type="button" id="entry-home" class="link">홈 화면에 추가</button>
-            <button type="button" id="entry-feedback" class="link">의견 보내기</button>
-            <button type="button" id="entry-donate" class="link">휴앤서관 후원하기</button>
-            <button type="button" id="entry-ad" class="link">광고 문의</button>
-          </div>
-        </div>
-      </section>
 
       <!-- 읽기 화면 (서가 작품) -->
       <section id="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>

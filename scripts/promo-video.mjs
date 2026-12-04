@@ -161,9 +161,7 @@ const waitFor = async (fn, arg, maxSec = 6) => {
   return false;
 };
 
-// 1) 열람증 (입장 화면)
-await sec(1.6);
-await tapEl("#enter");
+// 1) 열자마자 열람실 (입장 화면 없음, 2026-12-05)
 await sec(1.2);
 await waitFor(() => window.__hyu?.net?.state === "online");
 

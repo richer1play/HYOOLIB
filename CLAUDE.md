@@ -47,7 +47,7 @@ worker/stats.ts         운영자 통계 /feedback/stats (의견함 쿠키로): 
                         핵심 가설 판정, 후원 기록, CSV(처음부터 전부)·백업 내려받기
                         (자동 예약 실행 없음: 운영자가 통계를 보고 Claude 에게 분석을 부탁한다)
 scripts/                점검 스크립트 (아래 명령 참고)
-docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md), 비상 대응 안내서 (OPERATIONS.md: 코드 되돌리기·데이터 시점 복구·비밀값 교체), 스레드 계획 (MARKETING.md, 공개 저장소라 누구나 봄)
+docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md), 비상 대응 안내서 (OPERATIONS.md: 코드 되돌리기·데이터 시점 복구·비밀값 교체), 스레드 계획 (MARKETING.md: 개발 일지·같이 만들기 연재 목록, posts/NN.md: 글마다 본문·사실 확인. 공개 저장소라 누구나 봄)
 ```
 
 ## 명령
@@ -64,6 +64,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - `node scripts/lofi-preview.mjs 60 [곡 번호 0~7]` — lofi 60초 미리듣기 파일(shots/lofi-preview[-번호].wav) + 소리 크기 점검 (곡을 고치면 8곡 모두 잘림 없는지)
 - `node scripts/og-image.mjs` — 링크 공유 이미지 public/og.png 다시 만들기
 - `npm run build && node scripts/promo-video.mjs` — 스레드용 세로 영상 shots/hyoolib-threads.mp4 (실제 화면을 1/30초씩 찍고 lofi 를 입힘)
+- `npm run build && node scripts/post-media.mjs N` — 스레드 연재 N편의 카드 4장(1080x1350)·세로 영상 → shots/posts/NN/ (`--cards` 카드만). 글은 docs/posts/NN.md
 - `python3 scripts/fetch-books.py` — 서가 작품 원문 받기 (catalog.json 에 추가한 것만)
 - `python3 scripts/font-subset.py` — 갈무리11 에서 쓰는 글자만 남긴 src/ui/fonts/Galmuri11.woff2 다시 만들기 (`pip install fonttools brotli`). 화면에 새 기호를 넣었는데 기기 글꼴로 보이면 다시 돌린다
 - `node scripts/server-test.mjs` — `dev:full` 켠 상태에서 서버 규칙 시험 (이름 검사, 좌석, 빈도 제한 등)
@@ -102,7 +103,7 @@ docs/                   기획·결정 기록 (PLAN.md), 그림 규칙 (STYLE.md
 - 휴대폰: #app 은 안전 영역(노치·홈 바) 안쪽에 고정 → 겹쳐 뜨는 화면은 #app 안에 두면 저절로 안쪽. 상태 막대 black-translucent 는 쓰지 않는다 (iOS 26.1+ 가 위쪽에 흐림을 덮음, docs/PLAN.md 20단계). 확대 막기(viewport·touch-action), 길게 누르기 메뉴 막기, 아무도 안 움직이면 30fps, 화면 꺼짐 방지(메뉴에서 끄기)
 - 화면(UI·UX)은 컴퓨터와 휴대폰이 똑같다: 좁다고 숨기지 않고 같은 것을 같은 자리에 둔다. 위쪽 줄은 360px 한 줄에 맞춘다 (docs/PLAN.md).
 - 앱 글꼴은 갈무리11 하나만, 쓰는 글자만 남긴 판(약 73KB)으로 내려받는다. 큰 글자는 12px 의 정수배(24, 36, 48px). 예외: 읽기 화면 본문은 기기에 있는 명조체(내려받지 않음).
-- 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간), `?ads=sample`(예시 광고), `?notch=1`(아이폰 노치·홈 바 흉내: PC 크롬 기기 모드와 함께), `?fill=1|wide`(세로 화면 위아래 빈 자리를 방이 이어지는 그림으로, wide 는 조금 멀리서. 시안, docs/PLAN.md 21단계).
+- 주소 뒤 시험용 옵션: `?season=christmas|none`, `?weather=clear|cloudy|rain|snow`, `?hour=0~23`, `?together=1`(함께 읽는 시간), `?ads=sample`(예시 광고), `?notch=1`(아이폰 노치·홈 바 흉내: PC 크롬 기기 모드와 함께), `?fill=0|1`(세로 화면 위아래 빈 자리: 기본은 B = 방이 이어지는 그림 + 조금 멀리서. 0 은 예전 검은 띠, 1 은 A = 그림만. docs/PLAN.md 21단계).
 - 신간 매대에는 허락 없이 쓸 수 있는 사실 정보(제목·저자·출판사·연도)만. 표지·소개글·서점 판매 순위는 싣지 않는다 (docs/PLAN.md).
 - 광고: 맨 앞 '광고' 표시, 글자만, 그 자리를 누른 사람에게만. 광고주 글은 게시 허락을 받고 src/ads.ts 에 기간과 함께. 점검은 `?ads=sample`.
   광고가 없는 자리에는 '광고 예시' 한 칸(AD_EXAMPLES, 링크 없음)이 보이고, 광고를 넣으면 저절로 사라진다.

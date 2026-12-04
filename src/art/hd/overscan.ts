@@ -11,7 +11,7 @@ import { LOUNGE_X, WALL_X, WALL_W } from "../../shared/layout";
 import type { TimeOfDay } from "../sky";
 
 /** 위·아래 그림 높이 (HD px). 이보다 더 남는 자리는 화면 바탕색 */
-export const EXT = 120;
+export const EXT = 168; // 큰 휴대폰(B 기본, 그림 3배)의 위아래 빈 자리까지
 const BG = "#1f1619"; // view.ts 화면 바탕과 같은 색
 const OUT = "#2a1a14";
 const RW = READ_ART_W;
@@ -63,10 +63,11 @@ function drawAbove(p: Px, tod: TimeOfDay) {
   // ── 열람실: 2층 회랑 ──
   // 천장 (나무 격자)
   p.rect(0, 0, RW, Y(-96), K.beam2);
-  for (let x = 4; x < RW; x += 40) {
-    p.rect(x + 4, 4, 28, Y(-100) - 4, K.wood);
-    p.rect(x + 6, 6, 24, Y(-100) - 8, K.woodD);
-  }
+  for (let cy = Y(-100) - 26; cy > -26; cy -= 26)
+    for (let x = 4; x < RW; x += 40) {
+      p.rect(x + 4, cy + 4, 28, 20, K.wood);
+      p.rect(x + 6, cy + 6, 24, 16, K.woodD);
+    }
   p.rect(0, Y(-100), RW, 4, K.beam);
   // 위층 벽 + 서가
   p.rect(0, Y(-96), RW, 84, K.wall);
@@ -118,11 +119,12 @@ function drawAbove(p: Px, tod: TimeOfDay) {
   // 천창 (시간대 하늘)
   const sx = LX + Math.round(w / 2) - 60;
   const [s0, s1] = SKY[tod];
-  p.rect(sx - 4, 6, 128, Y(-72) - 6, K.beam);
-  p.rect(sx, 10, 120, Y(-76) - 10, s0);
-  p.rect(sx, 10, 120, Math.round((Y(-76) - 10) / 2), s1);
-  for (let x = sx + 30; x < sx + 120; x += 30) p.rect(x - 1, 10, 3, Y(-76) - 10, K.beam);
-  if (tod === "night") for (const [dx, dy] of [[12, 16], [47, 22], [76, 14], [104, 24], [62, 30]]) p.px(sx + dx, dy, "#f0e0a0");
+  const st = Y(-72) - 52; // 천창 위 끝
+  p.rect(sx - 4, st, 128, 52, K.beam);
+  p.rect(sx, st + 4, 120, 44, s0);
+  p.rect(sx, st + 4, 120, 22, s1);
+  for (let x = sx + 30; x < sx + 120; x += 30) p.rect(x - 1, st + 4, 3, 44, K.beam);
+  if (tod === "night") for (const [dx, dy] of [[12, 8], [47, 14], [76, 6], [104, 16], [62, 24]]) p.px(sx + dx, st + dy, "#f0e0a0");
   // 큰 들보
   for (let x = LX + 20; x < ART_W; x += 96) p.rect(x, 0, 8, Y(-66), K.beam);
   p.rect(LX, Y(-70), w, 6, K.beam);

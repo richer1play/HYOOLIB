@@ -13,11 +13,11 @@ import type { Point } from "./path";
 const MIN_CHAR_CSS = 40;
 const CHAR_ART_PX = 32;
 
-/** 세로로 긴 화면의 위아래 빈 자리 (시안, 2026-12-04): 주소 뒤 ?fill=1 방이 이어지는 그림, ?fill=wide 그림 + 조금 멀리서 (방이 더 넓게 보임).
- *  기본은 예전 그대로(검은 띠). 사용자가 고르면 기본값을 바꾼다 (docs/PLAN.md 21단계) */
+/** 세로로 긴 화면의 위아래 빈 자리 (2026-12-04, 운영자가 B안으로 정함): 방이 이어지는 그림으로 채우고 조금 멀리서 본다
+ *  (방이 가로로 더 넓게 보임, 캐릭터 최소 30px). 비교용: 주소 뒤 ?fill=0 예전(검은 띠·가까이), ?fill=1 그림만 (docs/PLAN.md 21단계) */
 export const FILL: "off" | "on" | "wide" = (() => {
   const q = new URLSearchParams(location.search).get("fill");
-  return q === "wide" ? "wide" : q === "1" ? "on" : "off";
+  return q === "0" ? "off" : q === "1" ? "on" : "wide";
 })();
 
 export class View {

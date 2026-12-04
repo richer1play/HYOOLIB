@@ -124,10 +124,13 @@ async function run(name, contextOptions, query = "") {
   // 보이는 화면 안의 방 좌표를 눌러 주는 도우미
   const tapWorld = async (x, y) => {
     const p = await page.evaluate(([x, y]) => window.__hyu.view.toClient(x, y), [x, y]);
+    // 그 자리가 창(시트 등)에 가려 있으면 화면 대신 창의 버튼을 누르게 된다 → 바로 알린다
+    const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id ?? "", [p.x, p.y]);
+    if (top !== "stage") throw new Error(`누르려는 곳(${x}, ${y})이 #${top || "?"} 에 가려 있음`);
     await page.mouse.click(p.x, p.y);
   };
 
-  // (x, y) 가 화면에 들어올 때까지 그쪽 화면 가장자리를 눌러 걸어간다
+  // (x, y) 가 화면에 들어올 때까지 그쪽 화면 가장자리로 걸어간다 (앉아 있으면 먼저 일어나기 버튼)
   const walkToSee = async (x, y) => {
     for (let i = 0; i < 6; i++) {
       const vp = page.viewportSize();
@@ -135,8 +138,13 @@ async function run(name, contextOptions, query = "") {
       if (p.x > 40 && p.x < vp.width - 40 && p.y > 80 && p.y < vp.height - 140) return;
       const cx = Math.min(vp.width - 40, Math.max(40, p.x));
       const cy = Math.min(vp.height - 140, Math.max(80, p.y));
-      const w = await page.evaluate(([cx, cy]) => window.__hyu.view.toWorld(cx, cy), [cx, cy]);
-      await tapWorld(w.x, Math.max(84, w.y));
+      if (await page.evaluate(() => !!window.__hyu.me.seat)) await page.click("#stand-up");
+      // 걷기만 하는 단계: 화면을 누르면 그 자리의 물건(바 카운터 등)이 열리거나 내 미니미에 맞아 손을 흔들 수 있어
+      // (넓게 보는 화면에서 실제로 그랬다) 바닥 누르기와 같은 걷기를 바로 시킨다. 물건 누르기는 tapWorld 로 따로 시험.
+      await page.evaluate(([cx, cy]) => {
+        const w = window.__hyu.view.toWorld(cx, cy);
+        window.__hyu.me.goTo({ x: w.x, y: Math.max(84, w.y) });
+      }, [cx, cy]);
       await page.waitForTimeout(100);
       await page.waitForFunction(() => !window.__hyu.me.moving, null, { timeout: 8000 });
       await page.waitForTimeout(500); // 카메라

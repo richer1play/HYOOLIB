@@ -717,6 +717,9 @@ function startRoom() {
   view.canvas.addEventListener("pointerup", (e) => {
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) return;
     downAt = null;
+    // 이 누르기로 시트가 바로 열리면, 같은 누르기의 click 이 새 시트 버튼을 누르지 않게 (openSheet 의 유령 클릭 막기)
+    tapping = true;
+    queueMicrotask(() => (tapping = false));
     const w = view.toWorld(e.clientX, e.clientY);
     if (!view.inView(w.x)) return; // 다른 방(화면 밖)이나 전환 중
 
@@ -968,10 +971,31 @@ function toast(msg: string, ms = 2600) {
 
 let sheetKind: string | null = null;
 let lastFocus: HTMLElement | null = null;
+/** 화면(방)을 누른 그 순간 (pointerup 처리 중) */
+let tapping = false;
+/** 유령 클릭 막기: 방을 눌러 시트가 바로 열리면, 그 누르기에서 뒤따라 오는 click 한 번이
+ *  손가락 아래 새로 뜬 시트의 버튼(차 받기·후원 링크 등)이나 배경(닫기)을 누르지 않게 한다.
+ *  (B안 화면에서 라운지 바 카운터를 누르자 '차 한 잔 받기'가 저절로 눌리던 것, 2026-12-04) */
+let ghostArmedAt = 0;
+addEventListener(
+  "click",
+  (e) => {
+    if (!ghostArmedAt) return;
+    const fresh = performance.now() - ghostArmedAt < 600;
+    ghostArmedAt = 0; // 열린 뒤 첫 click 만 본다 (어디에 떨어졌든)
+    const t = e.target as Node | null;
+    if (fresh && e.detail > 0 && t && ($("#sheet").contains(t) || $("#sheet-backdrop").contains(t))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },
+  true,
+);
 
 function openSheet(kind: string, title: string, body: string) {
   lastFocus = document.activeElement as HTMLElement | null;
   sheetKind = kind;
+  if (tapping) ghostArmedAt = performance.now();
   $("#sheet").dataset.kind = kind;
   $("#sheet-title").textContent = title;
   $("#sheet-body").innerHTML = body;

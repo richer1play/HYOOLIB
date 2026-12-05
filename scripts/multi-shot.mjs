@@ -100,8 +100,11 @@ const ok = (cond, label) => {
 const problems = [];
 
 const browser = await chromium.launch();
+/** 자동 점검 브라우저(navigator.webdriver)는 통계에서 빠진다. 로컬 시험은 세는 쪽을 확인해야 하니 보통 브라우저처럼 */
+const asPerson = (ctx) => (SITE ? Promise.resolve() : ctx.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => false })));
 async function enter(name, options, query = "") {
   const ctx = await browser.newContext(options);
+  await asPerson(ctx);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => !String(e).includes("시험 오류") && problems.push(`[${name}] ${e}`));
   // 의견 보내기 빈도 제한 시험의 429 는 일부러 낸 것이라 빼고 본다
@@ -123,9 +126,10 @@ const people = (page) => page.evaluate(() => document.getElementById("people").t
 
 const A = await enter("A", { viewport: { width: 1280, height: 860 } });
 const roomA = await A.page.evaluate(() => window.__hyu.net.room);
-// B 는 스레드 글의 링크(?from=threads)로 들어온 휴대폰 (측정: 유입·기기)
-const B = await enter("B", { ...devices["iPhone 13"] }, "?from=threads");
-ok(!(await B.page.evaluate(() => location.search)).includes("from="), "유입 표시(?from=)는 읽은 뒤 주소에서 지움 (공유할 때 따라가지 않게)");
+// B 는 스레드 연재 1편의 링크(?from=threads&p=1)로 들어온 휴대폰 (측정: 유입·글 번호·기기)
+const B = await enter("B", { ...devices["iPhone 13"] }, "?from=threads&p=1");
+const bSearch = await B.page.evaluate(() => location.search);
+ok(!bSearch.includes("from=") && !bSearch.includes("p="), "유입 표시(?from=·p=)는 읽은 뒤 주소에서 지움 (공유할 때 따라가지 않게)");
 const roomB = await B.page.evaluate(() => window.__hyu.net.room);
 ok(roomA === roomB, `두 사람이 같은 열람실 (제${roomA}열람실)`);
 await A.page.waitForFunction(() => window.__hyu.peers.size >= 1, null, { timeout: 5000 });
@@ -193,7 +197,8 @@ const lobby = async () => {
 };
 const lob1 = await lobby();
 ok(lob1.rooms.some((r) => r.n === roomA && r.count >= 2), `열람실 목록: 제${roomA}열람실 ${lob1.rooms.find((r) => r.n === roomA)?.count}명`);
-ok(lob1.today.visits >= 2, `오늘 발걸음 ${lob1.today.visits}`);
+// 실제 사이트 점검(자동 점검 브라우저)은 발걸음에 안 셈 → 로컬에서만 확인
+if (!SITE) ok(lob1.today.visits >= 2, `오늘 발걸음 ${lob1.today.visits}`);
 // A(앉아 있음)가 필사를 열면 B 화면에 '필사' 말풍선과 시 제목이 전달됨
 await A.page.click("#copy-btn");
 await A.page.waitForFunction(() => window.__hyu.copy.currentText(), null, { timeout: 8000 });
@@ -441,39 +446,80 @@ if (!SITE) {
 if (!SITE) {
   const noCookie = await fetch(`${BASE}/feedback/stats`, { redirect: "manual" });
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-  const saved = await fetch(`${BASE}/feedback/stats`, {
-    method: "POST",
-    headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ date: today, n: "2", won: "8000" }),
-  });
+  const statsPost = (body) =>
+    fetch(`${BASE}/feedback/stats`, { method: "POST", headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  // 통계 시작일 (그 전은 시험 기간). 기본값은 운영 날짜라, 시험은 오늘로 맞추고 시작
+  const fromToday = await (await statsPost({ what: "from", from: today })).text();
+  const fromBad = await (await statsPost({ what: "from", from: "어제" })).text();
+  ok(fromToday.includes(`통계 시작일을 ${today} 로 바꿨어요`) && fromBad.includes("시작일은 YYYY-MM-DD"), "통계 시작일 바꾸기 (모양이 틀리면 거절)");
+  const saved = await statsPost({ date: today, n: "2", won: "8000" });
   const statsHtml = await saved.text();
+  const statsCsp = saved.headers.get("content-security-policy") ?? "";
+  const nonce = statsCsp.match(/script-src 'nonce-([0-9a-f]{32})'/)?.[1];
   const csv = await (await fetch(`${BASE}/feedback/stats.csv`, { headers: { Cookie: globalThis.fbCookie } })).text();
-  const statsShot = await A.ctx.newPage();
-  await statsShot.setViewportSize({ width: 430, height: 900 });
-  await statsShot.setContent(statsHtml);
-  await statsShot.screenshot({ path: `shots/${PREFIX}-stats.png`, fullPage: true });
   const [head, row] = csv.replace(/^\ufeff/, "").split("\r\n");
-  const col = (name) => Number(row.split(",")[head.split(",").indexOf(`"${name}"`)]);
+  const cell = (name) => row.split(",")[head.split(",").indexOf(`"${name}"`)];
+  const col = (name) => Number(cell(name));
   ok(noCookie.status === 303 && noCookie.headers.get("location") === "/feedback", "통계: 쿠키 없으면 의견함 로그인으로");
   ok(statsHtml.includes("핵심 가설") && statsHtml.includes("2건 · 8,000원 저장했어요"), "통계: 가설 판정이 보이고 후원 기록(2건·8,000원)이 저장됨");
+  ok((statsHtml.match(/class="kpi"/g) ?? []).length === 5 && ["날마다 발걸음", "얼마나 머무나", "어디서 왔나", "들어온 시각", "누른 것"].every((t) => statsHtml.includes(`<h2>${t}</h2>`)),
+    "통계 화면: 핵심 가설 카드 5장 + 발걸음·머문 단계·유입·시각·누른 것 그래프");
+  ok(!!nonce && statsHtml.includes(`<script nonce="${nonce}">`) && (statsHtml.match(/<script/g) ?? []).length === 1 && !/script-src[^;]*unsafe/.test(statsCsp),
+    "통계 화면 스크립트는 이 응답의 nonce 가 붙은 하나만 허락 ('이 기기 빼기')");
   ok(col("발걸음") >= 2 && col("스레드") >= 1 && col("휴대폰") >= 1 && col("컴퓨터") >= 1, `통계: 발걸음 ${col("발걸음")}, 스레드 ${col("스레드")}, 휴대폰 ${col("휴대폰")}·컴퓨터 ${col("컴퓨터")}`);
+  ok(cell("글별") === '"1편 1"' && col("앉음") >= 1 && cell("구분") === '""', `통계: 글별 ${cell("글별")} (?p=1), 앉음 ${col("앉음")}, 시작일부터라 시험 표시 없음`);
   ok(col("화면 오류") === 1, `통계: 화면 오류는 페이지마다 한 번만 (${col("화면 오류")})`);
+  // 운영자 기기: 통계 화면을 연 기기는 저절로 '운영자 기기' → 그 기기로 열람실에 들어가도 발걸음에 안 셈
+  const todayOf = async () => (await (await fetch(`${BASE}/feedback/backup`, { headers: { Cookie: globalThis.fbCookie } })).json()).days.find((d) => d.date === today);
+  const opCtx = await browser.newContext({ viewport: { width: 430, height: 900 } });
+  await asPerson(opCtx);
+  await opCtx.addCookies([{ name: "hyu_fb", value: globalThis.fbCookie.split("=")[1], url: BASE }]);
+  const opPage = await opCtx.newPage();
+  opPage.on("pageerror", (e) => problems.push(`[운영자] ${e}`));
+  await opPage.goto(`${BASE}/feedback/stats`);
+  await opPage.waitForFunction(() => document.getElementById("op")?.textContent.includes("운영자 기기"), null, { timeout: 5000 });
+  await opPage.screenshot({ path: `shots/${PREFIX}-stats.png`, fullPage: true });
+  const opFlag = await opPage.evaluate(() => localStorage.getItem("hyu.op.v1"));
+  const before = await todayOf();
+  await opPage.goto(`${BASE}/`);
+  await opPage.waitForSelector('#sheet[data-kind="guide"]:not([hidden])', { timeout: 5000 });
+  await opPage.click("#guide-prev");
+  await opPage.waitForFunction(() => window.__hyu?.net.state === "online", null, { timeout: 15000 });
+  await opPage.waitForTimeout(1000);
+  const opIn = await todayOf();
+  await opPage.click("#menu-chip");
+  const opNote = await opPage.locator("#sheet .op-note").textContent().catch(() => "");
+  for (let i = 0; i < 5; i++) await opPage.click("#sheet-title");
+  await opPage.waitForURL(`${BASE}/feedback`, { timeout: 5000 });
+  const opBack = await opPage.textContent("body");
+  ok(opFlag === "1" && opIn.visits === before.visits && (opIn.hours ?? []).reduce((a, n) => a + n, 0) === opIn.visits,
+    `운영자 기기: 통계 화면을 열면 저절로 표시 → 열람실에 들어가도 발걸음 그대로 (${before.visits} → ${opIn.visits}), 시간대 합 = 발걸음`);
+  ok(opNote.includes("운영자 기기") && opBack.includes("의견함") && opBack.includes("운영자 기기"), "메뉴에 '운영자 기기' 표시, 메뉴 제목을 5번 누르면 의견함으로 (홈 화면 앱용 숨은 길)");
+  await opCtx.close();
   // 계속 누적: 오래된 날(100일 전, 화면의 60일 밖)도 CSV·월별·처음부터 누적에 남는다
+  // (시작일을 그날 전으로 당기면 누적에 들어감)
   const oldDay = new Date(Date.now() + 9 * 3600_000 - 100 * 86_400_000).toISOString().slice(0, 10);
-  const oldSaved = await (await fetch(`${BASE}/feedback/stats`, {
-    method: "POST",
-    headers: { Cookie: globalThis.fbCookie, "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ date: oldDay, n: "1", won: "3000" }),
-  })).text();
+  await statsPost({ what: "from", from: oldDay });
+  const oldSaved = await (await statsPost({ date: oldDay, n: "1", won: "3000" })).text();
   const csvAll = (await (await fetch(`${BASE}/feedback/stats.csv`, { headers: { Cookie: globalThis.fbCookie } })).text()).replace(/^\ufeff/, "").split("\r\n");
+  const statsShot = await A.ctx.newPage();
+  await statsShot.setViewportSize({ width: 430, height: 900 });
   await statsShot.setContent(oldSaved);
   await statsShot.screenshot({ path: `shots/${PREFIX}-stats-all.png`, fullPage: true });
   const cIdx = (name) => csvAll[0].split(",").indexOf(`"${name}"`);
   const todayRow = csvAll[1].split(",");
   const oldRow = csvAll.find((r) => r.startsWith(`"${oldDay}"`))?.split(",");
-  ok(oldSaved.includes(`처음부터 누적 (${oldDay} ~`) && oldSaved.includes(`<td>${oldDay.slice(0, 7)}</td>`) && oldSaved.includes("후원 3건 · 11,000원") &&
+  ok(oldSaved.includes(`시작일부터 누적 (${oldDay} ~`) && oldSaved.includes(`<td>${oldDay.slice(0, 7)}</td>`) && oldSaved.includes("후원 3건 · 11,000원") &&
     !!oldRow && Number(todayRow[cIdx("누적 후원 금액")]) === 11000 && Number(oldRow[cIdx("누적 후원 금액")]) === 3000 && Number(todayRow[cIdx("누적 발걸음")]) >= Number(todayRow[cIdx("발걸음")]),
     `통계 계속 누적: 100일 전(${oldDay})도 CSV·월별·처음부터 누적에 남음 (누적 후원 ${todayRow[cIdx("누적 후원 금액")]}원, 누적 발걸음 ${todayRow[cIdx("누적 발걸음")]})`);
+  // 시작일을 다시 오늘로 → 100일 전은 '시험 기간': 누적·월별에서 빠지고 CSV 에는 '시험'으로 남음
+  const testHtml = await (await statsPost({ what: "from", from: today })).text();
+  const csvT = (await (await fetch(`${BASE}/feedback/stats.csv`, { headers: { Cookie: globalThis.fbCookie } })).text()).replace(/^\ufeff/, "").split("\r\n");
+  const oldT = csvT.find((r) => r.startsWith(`"${oldDay}"`))?.split(",");
+  const todayT = csvT[1].split(",");
+  ok(!testHtml.includes(`<td>${oldDay.slice(0, 7)}</td>`) && testHtml.includes("후원 2건 · 8,000원") && oldT?.[cIdx("구분")] === '"시험"' &&
+    Number(oldT?.[cIdx("누적 후원 금액")]) === 0 && Number(todayT[cIdx("누적 후원 금액")]) === 8000,
+    "시작일 전 날은 시험 기간: 누적·월별에서 빠지고 CSV 에는 '시험'으로 남음 (지우지 않음)");
   // 백업 내려받기: 날짜별 통계만, 의견 글·연락처(개인정보)는 없음
   const backup = await fetch(`${BASE}/feedback/backup`, { headers: { Cookie: globalThis.fbCookie } });
   const backupText = await backup.text();

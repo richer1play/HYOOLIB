@@ -1,6 +1,7 @@
 # 정적 파일(화면·그림·글꼴)에 붙는 보안 헤더. Worker 가 만드는 응답(/ws, /api, /feedback)은 worker/index.ts 에서 따로 붙인다.
+# cloudflareinsights.com: 방문 통계(Cloudflare Web Analytics, src/config.ts 의 CF_BEACON_TOKEN 을 넣었을 때만 불러옴)
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss:; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss: https://cloudflareinsights.com; media-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin

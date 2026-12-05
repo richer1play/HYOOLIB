@@ -10,7 +10,7 @@
 
 import { MAX_ROOMS, parseFeedback } from "../src/shared/protocol";
 import type { Feedback } from "./lobby";
-import { statsCsv, statsPage } from "./stats";
+import { opBox, statsCsv, statsPage } from "./stats";
 
 export { Room } from "./room";
 export { Lobby } from "./lobby";
@@ -104,6 +104,11 @@ const PAGE_SEC: Record<string, string> = {
 };
 const page = (body: string, status = 200, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", ...PAGE_SEC, ...extra } });
+/** 운영자 화면(의견함·통계)에만: 이 응답에서 한 번 쓰는 열쇠(nonce)가 붙은 스크립트 하나만 허락 ('이 기기는 통계에서 빼기') */
+const opNonce = () => crypto.randomUUID().replace(/-/g, "");
+const opCsp = (nonce: string) => ({
+  "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+});
 const json = (v: unknown, status = 200) =>
   new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...BASE_SEC } });
 
@@ -158,7 +163,7 @@ function restorePage(msg = "", r?: { target: string; undo: string }): string {
 <button>실행</button></form><br><p class="m"><a href="/feedback/stats" style="color:#ffd98c">통계로</a></p></html>`;
 }
 
-function feedbackPage(items: Feedback[], shortKey: boolean): string {
+function feedbackPage(items: Feedback[], shortKey: boolean, nonce: string): string {
   const rows = items
     .map((f) => {
       const when = new Date(f.at + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
@@ -168,7 +173,7 @@ function feedbackPage(items: Feedback[], shortKey: boolean): string {
     .join("");
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>휴앤서관 의견함</title>${PAGE_STYLE}
-<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요. · <a href="/feedback/stats" style="color:#ffd98c">통계 보기</a> · <a href="/feedback/logout" style="color:#ffd98c">나가기</a></p><br>${
+<h1>휴앤서관 의견함 (${items.length})</h1><p class="m">의견·광고 문의는 받은 날부터 180일이 지나면 자동으로 지워져요. · <a href="/feedback/stats" style="color:#ffd98c">통계 보기</a> · <a href="/feedback/logout" style="color:#ffd98c">나가기</a></p>${opBox(nonce)}<br>${
     shortKey ? `<p class="e">비밀값이 짧아요. Cloudflare 에서 16자 이상으로 바꾸는 걸 권해요.</p><br>` : ""
   }<ul>${rows || "<li>아직 들어온 의견이 없어요.</li>"}</ul></html>`;
 }
@@ -231,19 +236,27 @@ export default {
         let msg = "";
         if (request.method === "POST") {
           const f = await request.formData();
-          const date = String(f.get("date") ?? "");
-          const n = Number(f.get("n"));
-          const won = Number(f.get("won"));
-          const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
-          msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
+          if (f.get("what") === "from") {
+            // 통계 시작일 (이 날 전은 시험 기간)
+            const from = String(f.get("from") ?? "");
+            msg = (await lobby.setStatsFrom(from)) ? `통계 시작일을 ${from} 로 바꿨어요.` : "시작일은 YYYY-MM-DD, 지난 400일 ~ 앞으로 400일 안이어야 해요.";
+          } else {
+            const date = String(f.get("date") ?? "");
+            const n = Number(f.get("n"));
+            const won = Number(f.get("won"));
+            const okNums = Number.isInteger(n) && n >= 0 && n <= 10_000 && Number.isInteger(won) && won >= 0 && won <= 100_000_000;
+            msg = okNums && (await lobby.setDonation(date, n, won)) ? `${date} 후원 ${n}건 · ${won.toLocaleString("ko-KR")}원 저장했어요.` : "날짜(지난 400일 안)·건수·금액을 확인해 주세요.";
+          }
         }
-        const { days, today, stand } = await lobby.statsDays();
+        const st = await lobby.statsDays();
+        const { days, today } = st;
         if (url.pathname.endsWith(".csv")) {
-          return new Response(statsCsv(days), {
+          return new Response(statsCsv(days, st.from), {
             headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hyoolib-stats-${today}.csv"`, ...PAGE_SEC },
           });
         }
-        return page(statsPage(days, today, stand, msg));
+        const nonce = opNonce();
+        return page(statsPage(st, msg, nonce), 200, opCsp(nonce));
       }
       if (url.pathname === "/feedback/backup") {
         const b = await lobby.exportBackup();
@@ -297,7 +310,8 @@ export default {
       const session = !!cookie && (await sameSecret(cookie, token));
       if (session && request.method === "GET") {
         const items = await env.LOBBY.getByName("lobby").listFeedback(300);
-        return page(feedbackPage(items, secret.length < 16));
+        const nonce = opNonce();
+        return page(feedbackPage(items, secret.length < 16, nonce), 200, opCsp(nonce));
       }
       if (request.method !== "POST") return page(loginPage());
       if (f && f.until > Date.now()) return page(loginPage("여러 번 틀려서 잠시 막아 두었어요. 10분 뒤 다시 해 주세요."), 429);

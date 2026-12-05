@@ -22,7 +22,7 @@ import { LofiPlayer, SONGS } from "./audio/lofi";
 import { CATALOG, bookById, type Book } from "./shared/catalog";
 import { encode as qrEncode } from "uqr";
 import {
-  AD_INQUIRY, BOOK_STATUSES, CONTACT_MAX, FEEDBACK_KEEP_DAYS, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, SOURCES, STATUSES,
+  AD_INQUIRY, BOOK_STATUSES, CONTACT_MAX, FEEDBACK_KEEP_DAYS, FEEDBACK_KINDS, FEEDBACK_MAX, MAX_ROOMS, OP_KEY, POST_MAX, SOURCES, STATUSES,
   type EmoteId, type LobbySnapshot, type PeerState, type ServerMsg, type Source, type StatusId, type TallyKey, type VisitInfo,
 } from "./shared/protocol";
 import { AD_SLOTS, type AdSlot } from "./ads";
@@ -38,7 +38,7 @@ import { togetherActive, poemOfDay, togetherHoursText } from "./state/together";
 import { Copybook } from "./ui/copy";
 import { makePhoto, makeCopyNote, makeRecordCard, photoCaption, photoFileName } from "./ui/photo";
 import { stampSprite, dayNumber } from "./art/stamps";
-import { DONATE_URL, PRIVACY_CONTACT } from "./config";
+import { CF_BEACON_TOKEN, DONATE_URL, PRIVACY_CONTACT } from "./config";
 import { canPrompt, inAppBrowser, installSteps, isStandalone, platform, PLATFORMS, promptInstall, whenInstalled, type Platform } from "./ui/install";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -168,13 +168,33 @@ const timer = new FocusTimer();
 let todaySeconds = loadTodaySeconds();
 
 // ── 측정 (운영자 통계용, 이름 없이 숫자만. 처리방침에 적어 둠) ──
+/**
+ * 운영자·자동 점검 기기: 통계에 안 셈 (hello 에 op). 의견함·통계 화면을 열면 그 기기에 저절로 표시되고,
+ * 자동 점검 브라우저(navigator.webdriver)도 뺀다. 열람실에는 다른 사람과 똑같이 보인다.
+ */
+const OP_MARK = (() => {
+  try {
+    return localStorage.getItem(OP_KEY) === "1";
+  } catch {
+    return false;
+  }
+})();
+const OP = OP_MARK || navigator.webdriver === true;
+
+/** 어느 글에서 왔나 (주소의 ?p=3 → 스레드 연재 3편). visitSource 가 주소에서 지우기 전에 읽어 둔다 */
+const VISIT_POST = (() => {
+  const p = Number(new URLSearchParams(location.search).get("p"));
+  return Number.isInteger(p) && p >= 1 && p <= POST_MAX ? p : 0;
+})();
+
 /** 어디서 왔나: 주소의 ?from= → 앱 안 브라우저 → 이전 페이지 사이트 종류. 주소 자체는 보내지 않는다 */
 function visitSource(): Source {
   const params = new URLSearchParams(location.search);
   const from = params.get("from")?.toLowerCase();
-  if (params.has("from")) {
+  if (params.has("from") || params.has("p")) {
     // 공유할 때 따라가지 않게 주소에서 지움
     params.delete("from");
+    params.delete("p");
     const q = params.toString();
     history.replaceState(null, "", location.pathname + (q ? `?${q}` : "") + location.hash);
   }
@@ -209,7 +229,7 @@ function visitInfo(): VisitInfo {
   const last = prev.at(-1);
   const g = last ? Math.max(1, Math.round((new Date(today).getTime() - new Date(last).getTime()) / 86_400_000)) : 0;
   const phone = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  return { s: VISIT_SOURCE, d: phone ? "p" : "d", n: Math.min(999, prev.length), g: Math.min(999, g) };
+  return { s: VISIT_SOURCE, d: phone ? "p" : "d", n: Math.min(999, prev.length), g: Math.min(999, g), ...(VISIT_POST ? { p: VISIT_POST } : {}) };
 }
 const VISIT_SOURCE = visitSource();
 /** 누른 것 세기 (연결돼 있을 때만, startRoom 에서 채움) */
@@ -304,6 +324,7 @@ function startRoom() {
   const view = new View($<HTMLCanvasElement>("#stage"));
   view.snap({ x: me.x, y: me.y });
   let lastEmoteAt = 0;
+  let satCounted = false; // 이 페이지에서 앉음을 셌나 (통계: 페이지마다 한 번)
   let welcomed = false; // 한 번이라도 들어왔으면 다음 인사는 "다시 연결" (오늘 발걸음에 안 셈)
   let greet = true; // 다음에 들어오면 "N관에 들어왔어요" 알림
   let zone: Zone = zoneAt(me.x); // 지금 있는 공간 (열람실 / 라운지)
@@ -316,6 +337,7 @@ function startRoom() {
     name: profile.nickname,
     look: [profile.look.style, profile.look.hair, profile.look.cloth],
     ...(welcomed ? { re: true as const } : { v: visitInfo() }),
+    ...(OP ? { op: true as const } : {}),
   }));
   tally = (k) => net.send({ t: "tally", k });
   // 메뉴 '내 열람증'에서 이름·모습을 바꾸면: 내 미니미를 바로 바꾸고, 다시 인사해 다른 사람 화면에도 (앉은 자리·위치는 그대로)
@@ -771,6 +793,10 @@ function startRoom() {
       }
       me.goSit(seat);
       net.send({ t: "sit", seat: seat.id });
+      if (!satCounted) {
+        satCounted = true;
+        tally("sat"); // 이 페이지에서 처음 자리에 앉음 (한 번만)
+      }
     } else if (spot) {
       me.goTo(spot.approach, { kind: "spot", spot: spot.id });
       net.send({ t: "move", ...me.destination });
@@ -871,14 +897,15 @@ function startRoom() {
     }
     if (document.visibilityState !== "visible") return;
     todaySeconds += 1;
-    // 이 페이지에서 5·15·30·60분을 넘기면 한 번씩 (H2 체류 가설)
+    // 이 페이지에서 1·5·15·30·60분을 넘기면 한 번씩 (H2 체류 가설, 1분 = 빨리 나가지 않음)
     pageSeconds += 1;
-    const stay = ({ 300: "stay5", 900: "stay15", 1800: "stay30", 3600: "stay60" } as Record<number, TallyKey>)[pageSeconds];
+    const stay = ({ 60: "stay1", 300: "stay5", 900: "stay15", 1800: "stay30", 3600: "stay60" } as Record<number, TallyKey>)[pageSeconds];
     if (stay) tally(stay);
     if (!stampedToday && todaySeconds >= STAMP_SECONDS) {
       // 하루 10분: 오늘의 열람 도장
       stampedToday = true;
       saveTodaySeconds(todaySeconds);
+      tally("stamp");
       chime();
       toast("오늘의 열람 도장을 받았어요. 아래 '기록'에서 볼 수 있어요.", 4000);
     }
@@ -1444,6 +1471,24 @@ function openInstall() {
 }
 
 /** 개인정보 처리방침: 핵심만 짧게 (개인정보 보호법 30조의 항목은 한 줄씩 남김). 이용하면 동의한 것으로 봄 (처음 오면 뜨는 이용 안내 첫 장에 안내) */
+// 운영자 숨은 길: 메뉴 맨 위 '휴앤서관' 제목을 3초 안에 5번 누르면 의견함·통계로 (주소창이 없는 홈 화면 앱에서도 이 기기를 통계에서 뺄 수 있게)
+let titleTaps: number[] = [];
+$("#sheet-title").addEventListener("click", () => {
+  if (sheetKind !== "menu") return;
+  const now = performance.now();
+  titleTaps = [...titleTaps.filter((t) => now - t < 3000), now];
+  if (titleTaps.length >= 5) location.href = "/feedback";
+});
+
+/** 방문 통계(Cloudflare Web Analytics): 열쇠(공개값)를 config 에 넣었을 때만, 운영자·자동 점검 기기는 빼고 */
+if (CF_BEACON_TOKEN && !OP) {
+  const s = document.createElement("script");
+  s.defer = true;
+  s.src = "https://static.cloudflareinsights.com/beacon.min.js";
+  s.dataset.cfBeacon = JSON.stringify({ token: CF_BEACON_TOKEN, spa: false });
+  document.head.append(s);
+}
+
 function openPrivacy() {
   const officer = PRIVACY_CONTACT ? `운영자 · ${PRIVACY_CONTACT}` : "운영자 · 메뉴의 '의견 보내기'";
   openSheet(
@@ -1451,7 +1496,9 @@ function openPrivacy() {
     "개인정보 처리방침",
     `<ul class="policy">
        <li><b>가입이 없어요.</b> 이름·전화번호·메일을 묻지 않아요. 별명·꾸미기·열람 기록은 이 기기 브라우저에만 저장돼요.</li>
-       <li><b>받는 것</b>: 의견(적은 글만), 광고 문의(업체 이름·연락처·내용 → 답장에만), 이름 없는 이용 숫자(들어온 수·머문 시간·기기 종류·누른 수). 접속 주소는 저장하지 않아요.</li>
+       <li><b>받는 것</b>: 의견(적은 글만), 광고 문의(업체 이름·연락처·내용 → 답장에만), 이름 없는 이용 숫자(들어온 수·시각·어디서 왔는지·머문 시간·기기 종류·누른 수). 접속 주소는 저장하지 않아요.${
+         CF_BEACON_TOKEN ? ` 방문 통계 도구 Cloudflare Web Analytics 가 쿠키 없이 페이지 방문 수·이전 사이트·브라우저 종류·불러오는 속도를 개인을 알아볼 수 없는 숫자로만 모아요.` : ""
+       }</li>
        <li><b>보관 기간</b>: 의견·광고 문의는 ${FEEDBACK_KEEP_DAYS}일 뒤 저절로 지워져요. 열람실에서 주고받은 것은 나가면 사라져요.</li>
        <li><b>맡기는 곳·국외 이전</b>: Cloudflare, Inc.(미국) 서버에 저장해요. 다른 곳에 주거나 팔지 않아요.</li>
        <li><b>이용자의 권리</b>: 보낸 글을 보거나 지워 달라고 언제든 요청할 수 있어요.</li>
@@ -1459,7 +1506,7 @@ function openPrivacy() {
        <li><b>개인정보 보호책임자</b>: ${officer}</li>
        <li><b>도움받을 곳</b>: 개인정보침해신고센터 118 · 개인정보분쟁조정위원회 1833-6972</li>
      </ul>
-     <p class="soon">휴앤서관을 이용하면 이 방침에 동의한 것으로 봐요. 만 14세 미만의 정보는 따로 받지 않아요. 바뀌면 이 화면에서 알려요. 2026년 12월 4일부터 적용 · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
+     <p class="soon">휴앤서관을 이용하면 이 방침에 동의한 것으로 봐요. 만 14세 미만의 정보는 따로 받지 않아요. 바뀌면 이 화면에서 알려요. 2026년 12월 5일부터 적용 · <a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a></p>`,
   );
 }
 
@@ -1493,7 +1540,7 @@ function openMenu() {
        <button type="button" id="mn-ad">광고 문의 <span class="meta">출판사·소품·차 브랜드</span></button>
        <button type="button" id="mn-awake" aria-pressed="${awake.on}">화면 켜 두기 <span class="meta"></span></button>
        <button type="button" id="mn-privacy">개인정보 처리방침 <span class="meta">가입 없음</span></button>
-     </div>`,
+     </div>${OP_MARK ? `<p class="soon op-note">운영자 기기 · 이 기기 방문은 통계에서 빠져요</p>` : ""}`,
   );
   const syncAwake = () => {
     const b = $("#mn-awake");

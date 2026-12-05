@@ -14,3 +14,11 @@ export const DONATE_URL = "https://qr.kakaopay.com/Ej7p1ZjML";
  * 저장소가 공개라서 여기 적은 값은 누구나 볼 수 있다 (화면에도 나오는 값이라 괜찮은 것만).
  */
 export const PRIVACY_CONTACT = "richer1play@gmail.com";
+
+/**
+ * 방문 통계 Cloudflare Web Analytics 의 사이트 열쇠(token). 비어 있으면 꺼짐.
+ * Cloudflare 대시보드 → Web Analytics → 사이트 추가(hyoolib.richer1play.workers.dev) → 나오는 코드의 "token" 값.
+ * 페이지에 그대로 실리는 공개값이라 여기 적어도 된다 (비밀값 아님). 쿠키를 쓰지 않는다.
+ * 운영자 기기·자동 점검 브라우저에서는 불러오지 않는다. 켜면 개인정보 처리방침에 한 줄이 저절로 붙는다.
+ */
+export const CF_BEACON_TOKEN = "";

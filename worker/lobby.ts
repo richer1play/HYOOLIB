@@ -9,7 +9,7 @@ import { DurableObject } from "cloudflare:workers";
 import { ROOM_CAPACITY, FEEDBACK_KEEP_DAYS, AD_INQUIRY, type LobbySnapshot, type FeedbackKind, type FeedbackIn, type VisitInfo } from "../src/shared/protocol";
 import type { StandData } from "../src/shared/stand";
 import { fetchStand, type StandEnv } from "./stand";
-import { addSession, addVisit, emptyDay, fillDay, type DayStats, type StandStatus } from "./stats";
+import { addSession, addVisit, emptyDay, fillDay, STATS_FROM, type DayStats, type StandStatus } from "./stats";
 import type { SessionInfo } from "./room";
 
 export interface Feedback {
@@ -41,7 +41,8 @@ const STALE_MS = 25 * 60_000;
 const kstDate = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 export class Lobby extends DurableObject<Env> {
-  private rooms: Record<string, { count: number; at: number }> = {};
+  // count: 열람실에 보이는 사람 전부 (관 목록·정원), real: 운영자·자동 점검을 뺀 수 (동시 최고 인원)
+  private rooms: Record<string, { count: number; at: number; real?: number }> = {};
   private day: DayStats = emptyDay(kstDate());
   private recent = new Map<string, number>(); // 보낸 곳(주소 요약) → 마지막으로 보낸 시각 (메모리만)
   private whoDay = new Map<string, number>(); // 보낸 곳 → 오늘 보낸 수 (메모리만, 날짜가 바뀌면 비움)
@@ -50,6 +51,7 @@ export class Lobby extends DurableObject<Env> {
   private stand: StandData | null = null;
   private standTried = 0;
   private standStatus: StandStatus | null = null;
+  private statsFrom = STATS_FROM; // 통계 시작일 (이 날 전은 시험 기간: 합계·판정에서 뺌, 운영자가 통계 화면에서 바꿈)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -64,6 +66,7 @@ export class Lobby extends DurableObject<Env> {
       this.standStatus = (await ctx.storage.get<StandStatus>("standStatus")) ?? null;
       const fbDay = await ctx.storage.get<typeof this.fbDay>("fbDay");
       if (fbDay?.date === today && typeof fbDay.fb === "number") this.fbDay = fbDay;
+      this.statsFrom = (await ctx.storage.get<string>("statsFrom")) ?? STATS_FROM;
     });
   }
 
@@ -121,15 +124,15 @@ export class Lobby extends DurableObject<Env> {
   /** 지금 모든 관에 있는 사람 수 (동시 최고 인원용) */
   private online(): number {
     const fresh = Date.now() - STALE_MS;
-    return Object.values(this.rooms).reduce((a, r) => a + (r.at > fresh ? r.count : 0), 0);
+    return Object.values(this.rooms).reduce((a, r) => a + (r.at > fresh ? (r.real ?? r.count) : 0), 0);
   }
 
   /** 열람실 인원 알림 (0 이면 목록에서 뺌) + 들어온 사람(발걸음·유입·기기·재방문)·나간 사람(머문 시간·누른 것) */
-  async report(room: number, count: number, visited = false, visit?: VisitInfo, session?: SessionInfo) {
-    if (count > 0) this.rooms[room] = { count, at: Date.now() };
+  async report(room: number, count: number, visited = false, visit?: VisitInfo, session?: SessionInfo, real = count) {
+    if (count > 0) this.rooms[room] = { count, at: Date.now(), real };
     else delete this.rooms[room];
     const d = this.today();
-    if (visited) addVisit(d, visit);
+    if (visited) addVisit(d, visit, new Date(Date.now() + 9 * 3600_000).getUTCHours());
     if (session) addSession(d, session);
     d.peak = Math.max(d.peak, this.online());
     await this.saveDay({ rooms: this.rooms });
@@ -142,13 +145,23 @@ export class Lobby extends DurableObject<Env> {
   }
 
   /** 운영자 통계: 날짜별 숫자 전부 (최근 것부터). 날짜별 칸(d:)은 지우지 않으니 처음부터 계속 쌓인다 */
-  async statsDays(): Promise<{ days: DayStats[]; today: string; stand: StandStatus | null }> {
+  async statsDays(): Promise<{ days: DayStats[]; today: string; stand: StandStatus | null; from: string; online: number }> {
     const m = await this.ctx.storage.list<DayStats>({ prefix: "d:", reverse: true });
     const days = [...m.values()].map(fillDay);
     const t = this.today();
     if (!days.length || days[0].date !== t.date) days.unshift(t);
     else days[0] = t;
-    return { days, today: t.date, stand: this.standStatus };
+    return { days, today: t.date, stand: this.standStatus, from: this.statsFrom, online: this.online() };
+  }
+
+  /** 통계 시작일 바꾸기 (이 날 전은 시험 기간). 지난 400일 안 ~ 오늘 */
+  async setStatsFrom(date: string): Promise<boolean> {
+    const t = new Date(date + "T00:00:00Z").getTime();
+    const now = new Date(kstDate() + "T00:00:00Z").getTime();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(t <= now + 400 * 86_400_000 && now - t <= 400 * 86_400_000)) return false;
+    this.statsFrom = date;
+    await this.ctx.storage.put("statsFrom", date);
+    return true;
   }
 
   // ── 백업·복구 (운영자 전용, worker/index.ts 의 /feedback/backup · /feedback/restore) ──
@@ -158,7 +171,10 @@ export class Lobby extends DurableObject<Env> {
     const m = await this.ctx.storage.list<DayStats>({ prefix: "d:" });
     const days = new Map([...m.values()].map((d) => [d.date, fillDay(d)]));
     days.set(this.today().date, this.day);
-    return { kind: "hyoolib-backup", version: 1, at: Date.now(), days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), standStatus: this.standStatus };
+    return {
+      kind: "hyoolib-backup", version: 1, at: Date.now(), statsFrom: this.statsFrom,
+      days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), standStatus: this.standStatus,
+    };
   }
 
   /**

@@ -28,6 +28,7 @@ interface Conn {
   tally?: Partial<Record<TallyKey, number>>; // 이 연결에서 누른 것 (나갈 때 안내 데스크로)
   seen?: number; // 마지막으로 메시지를 받은 시각 (ping 은 자동 응답 시각으로 따로 봄)
   key?: string; // 이 연결의 열쇠 (본인에게만 알려 줌). 다시 연결한 화면이 hello.was 로 보내면 이 연결을 정리
+  op?: boolean; // 운영자·자동 점검 기기: 통계에 안 셈 (발걸음·머문 시간·누른 것·필사 줄·동시 인원)
 }
 
 const HELLO_TIMEOUT_MS = 15_000; // 인사(hello) 없이 자리만 차지하는 연결은 이 시간 뒤 정리
@@ -111,11 +112,13 @@ export class Room extends DurableObject<Env> {
       };
       c.peer = peer;
       c.joined = now;
+      c.op = m.op === true;
       c.key = crypto.randomUUID().replace(/-/g, "");
       ws.serializeAttachment(c);
       this.send(ws, { t: "welcome", id: peer.id, room: c.room, peers: this.peers(true).filter((p) => p.id !== peer.id), key: c.key });
       this.broadcast({ t: "join", peer }, ws);
-      this.ctx.waitUntil(this.tellLobby(c.room, !m.re, m.re ? undefined : m.v));
+      const counted = !m.re && !c.op;
+      this.ctx.waitUntil(this.tellLobby(c.room, counted, counted ? m.v : undefined));
       return;
     }
 
@@ -162,10 +165,11 @@ export class Room extends DurableObject<Env> {
         const n = Math.min(m.n, LINES_MAX - (c.lines ?? 0));
         if (n <= 0) break;
         c.lines = (c.lines ?? 0) + n;
-        this.ctx.waitUntil(this.lobby.addLines(n).catch(() => {}));
+        if (!c.op) this.ctx.waitUntil(this.lobby.addLines(n).catch(() => {}));
         break;
       }
       case "tally": {
+        if (c.op) break;
         const t = (c.tally ??= {});
         t[m.k] = Math.min(50, (t[m.k] ?? 0) + 1);
         break;
@@ -227,17 +231,27 @@ export class Room extends DurableObject<Env> {
     const id = c.peer.id;
     // 머문 시간(최대 12시간)과 누른 것을 나갈 때 한 번에 넘긴다 (따로 부르지 않아 요청 수가 늘지 않음)
     const session: SessionInfo = { ms: Math.min(12 * 3600_000, Math.max(0, Date.now() - (c.joined ?? Date.now()))), t: c.tally ?? {} };
+    const op = c.op;
     c.peer = null;
     c.tally = undefined;
     ws.serializeAttachment(c);
     this.broadcast({ t: "leave", id }, ws);
-    this.ctx.waitUntil(this.tellLobby(c.room, false, undefined, session));
+    this.ctx.waitUntil(this.tellLobby(c.room, false, undefined, op ? undefined : session));
   }
 
   /** 안내 데스크에 이 열람실 인원을 알림 (실패해도 열람실은 그대로) */
   private async tellLobby(room: number, joined: boolean, visit?: VisitInfo, session?: SessionInfo) {
     try {
-      await this.lobby.report(room, this.peers().length, joined, visit, session); // 인원 알림 + 발걸음 + 측정을 한 번에 (요청 수 아끼기)
+      // 인원 알림 + 발걸음 + 측정을 한 번에 (요청 수 아끼기). real: 운영자·자동 점검을 뺀 인원 (동시 최고 인원용)
+      let count = 0;
+      let real = 0;
+      for (const ws of this.ctx.getWebSockets()) {
+        const c = ws.deserializeAttachment() as Conn | null;
+        if (!c?.peer) continue;
+        count++;
+        if (!c.op) real++;
+      }
+      await this.lobby.report(room, count, joined, visit, session, real);
     } catch {
       /* 안내 데스크가 잠깐 안 돼도 무시 */
     }

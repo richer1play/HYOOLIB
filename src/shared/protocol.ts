@@ -37,27 +37,35 @@ export interface PeerState {
 /** 어디서 왔나 (주소의 ?from= · 앱 안 브라우저 · 이전 페이지 사이트 종류만. 주소 자체는 보내지 않음) */
 export const SOURCES = ["threads", "instagram", "kakao", "naver", "google", "x", "direct", "other"] as const;
 export type Source = (typeof SOURCES)[number];
-/** 처음 들어올 때 한 번: s 유입, d 휴대폰(p)/컴퓨터(d), n 이 기기로 전에 온 날 수, g 마지막으로 온 지 며칠 (처음이면 0) */
+/** 처음 들어올 때 한 번: s 유입, d 휴대폰(p)/컴퓨터(d), n 이 기기로 전에 온 날 수, g 마지막으로 온 지 며칠 (처음이면 0),
+ *  p 어느 글에서 왔나 (주소의 ?p=3 → 스레드 연재 3편, 1~99) */
 export interface VisitInfo {
   s: Source;
   d: "p" | "d";
   n: number;
   g: number;
+  p?: number;
 }
+export const POST_MAX = 99;
 /** 누른 것·머문 시간 이정표 세기 (가설 검증용). stayN: 이 페이지에서 N분을 넘김 (페이지마다 한 번) */
 export const TALLY_KEYS = [
   "stand", "bar", "tea", "goods", "donate", "donatego", "adask", "adgo_stand", "adgo_bar", "adgo_goods",
-  "stay5", "stay15", "stay30", "stay60",
+  "stay1", "stay5", "stay15", "stay30", "stay60",
+  "sat", // 이 페이지에서 처음 자리에 앉음 (페이지마다 한 번)
+  "stamp", // 오늘의 열람 도장을 받음 (하루 10분)
   "err", // 이 페이지에서 화면 오류가 났음 (페이지마다 한 번, 오류 내용은 보내지 않음)
   "home", "homeok", "app", // 홈 화면에 추가: 안내를 엶 · 설치함 · 홈 화면 앱으로 들어옴(페이지마다 한 번)
   "map", "mapgo", // 미니맵: 큰 지도를 엶 · 지도에서 이름표를 눌러 걸어감
 ] as const;
 export type TallyKey = (typeof TALLY_KEYS)[number];
+/** 운영자 기기 표시 (브라우저 저장소, 의견함·통계 화면을 열면 저절로 "1"). "1" = 통계에서 빼기, "0" = 운영자가 일부러 세기로 둠 */
+export const OP_KEY = "hyu.op.v1";
 
 export type ClientMsg =
   // re: 다시 연결 (발걸음 수에 안 셈), v: 처음 들어올 때만,
   // was: 바로 전 연결의 열쇠 (서버가 아직 끊긴 줄 모르는 예전 연결을 바로 정리 → 내 자리를 내 '유령'이 막지 않게)
-  | { t: "hello"; name: string; look: LookTuple; re?: true; v?: VisitInfo; was?: string }
+  // op: 운영자·자동 점검 기기 (통계에 안 셈: 발걸음·머문 시간·누른 것·필사 줄·동시 인원. 열람실에는 똑같이 보임)
+  | { t: "hello"; name: string; look: LookTuple; re?: true; v?: VisitInfo; was?: string; op?: true }
   | { t: "tally"; k: TallyKey }
   | { t: "move"; x: number; y: number }
   | { t: "sit"; seat: string }
@@ -132,7 +140,7 @@ function parseVisit(v: unknown): VisitInfo | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (!(SOURCES as readonly string[]).includes(o.s as string) || (o.d !== "p" && o.d !== "d") || !isInt(o.n, 0, 999) || !isInt(o.g, 0, 999)) return null;
-  return { s: o.s as Source, d: o.d, n: o.n, g: o.g };
+  return { s: o.s as Source, d: o.d, n: o.n, g: o.g, ...(isInt(o.p, 1, POST_MAX) ? { p: o.p } : {}) };
 }
 
 /** 받은 글자를 검사해서 올바른 메시지면 돌려주고, 아니면 null */
@@ -153,7 +161,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (!Array.isArray(look) || look.length !== 3 || !look.every((n) => isInt(n, 0, 31))) return null;
       const v = parseVisit(m.v);
       const was = typeof m.was === "string" && CONN_KEY.test(m.was) ? m.was : undefined;
-      return { t: "hello", name: m.name, look: [look[0], look[1], look[2]], ...(m.re === true ? { re: true as const } : {}), ...(v ? { v } : {}), ...(was ? { was } : {}) };
+      return {
+        t: "hello", name: m.name, look: [look[0], look[1], look[2]],
+        ...(m.re === true ? { re: true as const } : {}), ...(v ? { v } : {}), ...(was ? { was } : {}), ...(m.op === true ? { op: true as const } : {}),
+      };
     }
     case "move": {
       const x = clampCoord(m.x, ROOM_W);
